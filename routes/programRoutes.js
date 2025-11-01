@@ -4,7 +4,7 @@ const programController = require("../controllers/programController");
 const authAdmin = require("../middlewares/authAdmin");
 const validate = require("../middlewares/validate");
 const authorizeRole = require("../middlewares/authorizeRole");
-
+const upload = require("../middlewares/upload");
 // Public
 router.get("/", programController.getAllPrograms);
 router.get("/hero", programController.getHeroPrograms);
@@ -46,11 +46,9 @@ module.exports = router;
 router.put(
   "/:id/hero",
   authAdmin,
+  upload.single("image"),
   validate({ 
-    params: { id: { required: true, type: "string" } },
-    body: {
-      isHero: { required: true, type: "boolean" }
-    }
+    params: { id: { required: true, type: "string" } } 
   }),
   programController.updateProgramHero
 );

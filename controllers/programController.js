@@ -127,8 +127,12 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
     return api.error(res, "Programme non trouvé", 404);
   }
 
-  // Si on désactive isHero, on peut vider les autres champs
-  if (!req.body.isHero) {
+  
+
+  // Convertir isHero en boolean
+  const isHero = req.body.isHero === "true" || req.body.isHero === true;
+
+  if (!isHero) {
     program.hero = {
       isHero: false,
       image: "",
@@ -140,10 +144,16 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
       descriptionAr: "",
     };
   } else {
-    // Si on active isHero, on met à jour avec les données fournies
+    let imageUrl = req.body.image || "";
+
+    if (req.file) {
+      const fileName = req.file.filename;
+   imageUrl = `${req.protocol}://${req.get("host")}/uploads/programs/${fileName}`;
+ }
+
     program.hero = {
       isHero: true,
-      image: req.body.image || "",
+      image: imageUrl,
       titleFr: req.body.titleFr || "",
       titleAr: req.body.titleAr || "",
       subtitleFr: req.body.subtitleFr || "",
@@ -162,6 +172,8 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
     program,
   });
 });
+
+
 
 // Obtenir les programmes publiés (hero)
 exports.getHeroPrograms = asyncHandler(async (req, res) => {

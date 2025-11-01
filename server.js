@@ -18,6 +18,7 @@ const Admin = require("./models/Admin");
 const cookieParser = require("cookie-parser");
 const cookie = require("cookie");
 
+const path = require("path");
 const app = express();
 
 // Middlewares
@@ -29,6 +30,15 @@ app.use(
 );
 app.use(express.json());
 app.use(cookieParser());
+
+
+
+if (process.env.NODE_ENV === "production") {
+  app.use("/uploads", express.static(path.join(__dirname, "../../public_html/uploads")));
+} else {
+  app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+}
+
 
 app.get("/", (req, res) => {
   res.send("API is running on port 5000 ...");
@@ -49,6 +59,7 @@ const partenairesRoutes = require("./routes/partenairesRoutes");
 app.get("/api/health", (req, res) => {
   res.json({ ok: true, uptime: process.uptime() });
 });
+
 
 // Routes API
 app.use("/api/test", testRoutes);
