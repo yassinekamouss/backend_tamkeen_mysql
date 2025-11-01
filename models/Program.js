@@ -19,8 +19,35 @@ const Program = sequelize.define(
       type: DataTypes.JSON,
       allowNull: false,
       defaultValue: { isHero: false },
+      get() {
+        const rawValue = this.getDataValue('hero');
+        // Si c'est un string (ce qui est le cas sur cPanel), parsez-le
+        if (typeof rawValue === 'string') {
+          try {
+            return JSON.parse(rawValue);
+          } catch (e) {
+            return rawValue; 
+          }
+        }
+        return rawValue; // C'est déjà un objet (pour votre local)
+      }
     },
-    criteres: { type: DataTypes.JSON, allowNull: false, defaultValue: {} },
+    criteres: { 
+      type: DataTypes.JSON, 
+      allowNull: false, 
+      defaultValue: {} ,
+      get() {
+        const rawValue = this.getDataValue('criteres');
+        if (typeof rawValue === 'string') {
+          try {
+            return JSON.parse(rawValue);
+          } catch (e) {
+            return rawValue;
+          }
+        }
+        return rawValue;
+      }
+    },
   },
   { tableName: "programs", timestamps: true }
 );

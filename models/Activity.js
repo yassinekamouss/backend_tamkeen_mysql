@@ -21,9 +21,28 @@ const Activity = sequelize.define(
     },
     title: { type: DataTypes.STRING(255), allowNull: false },
     message: { type: DataTypes.TEXT, allowNull: false },
-    entity: { type: DataTypes.JSON, allowNull: false },
-    meta: { type: DataTypes.JSON, allowNull: false, defaultValue: {} },
-    actor: { type: DataTypes.JSON, allowNull: true },
+    entity: { type: DataTypes.JSON, allowNull: false, get() {
+        const rawValue = this.getDataValue('entity');
+        if (typeof rawValue === 'string') {
+          return JSON.parse(rawValue);
+        }
+        return rawValue;
+      } },
+    meta: { type: DataTypes.JSON, allowNull: false, defaultValue: {}, get() {
+        const rawValue = this.getDataValue('meta');
+        if (typeof rawValue === 'string') {
+          return JSON.parse(rawValue);
+        }
+        return rawValue;
+      } },
+    actor: { type: DataTypes.JSON, allowNull: true, get() {
+        const rawValue = this.getDataValue('actor');
+        if (rawValue && typeof rawValue === 'string') {
+          return JSON.parse(rawValue);
+        }
+        return rawValue;
+      }
+    },
   },
   {
     tableName: "activities",
