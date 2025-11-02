@@ -1,5 +1,3 @@
-require("dotenv").config();
-
 const express = require("express");
 const cors = require("cors");
 const http = require("http");
@@ -24,7 +22,7 @@ const app = express();
 // Middlewares
 app.use(
   cors({
-    origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173",
+    origin: process.env.FRONTEND_ORIGIN || "https://www.masubvention.ma" || "http://localhost:5173",
     credentials: true,
   })
 );
@@ -130,17 +128,14 @@ async function startServer() {
     await connectDB(); // 1. Connexion
 
     // 2. Synchronisation (MODIFIÉ)
-    // Utilisez { alter: true } pendant le développement.
-    // Cela crée les tables manquantes (comme 'news') et met à jour
-    // les colonnes si vous modifiez vos fichiers de modèles.
-    await sequelize.sync({ alter: true });
+    await sequelize.sync({ alter: false });
     console.log("✅ Toutes les tables ont été synchronisées.");
 
     require("./scripts/deactivateExpiredPrograms"); // 3. Scripts
 
     server.listen(PORT, () => {
       // 4. Démarrage
-      console.log(`Server running on http://localhost:${PORT}`);
+      console.log(`Server running on PORT: ${PORT}`);
     });
   } catch (error) {
     console.error(
