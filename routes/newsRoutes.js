@@ -6,6 +6,7 @@ const uploadNewsImage = upload("news");
 const {
   getAllNews,
   getNewsCategories,
+  getPublishedNews,
   getNewsBySlugOrId,
   createNews,
   updateNews,
@@ -17,6 +18,9 @@ router.get("/", getAllNews);
 
 // GET /api/news/categories - Récupérer toutes les catégories
 router.get("/categories", getNewsCategories);
+
+// GET /api/news/published - Récupérer les actualités publiées (publique)
+router.get("/published", getPublishedNews);
 
 // GET /api/news/:slugOrId - Détail d'une actualité
 router.get("/:slugOrId", getNewsBySlugOrId);

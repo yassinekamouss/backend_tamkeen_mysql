@@ -68,6 +68,43 @@ exports.getNewsCategories = asyncHandler(async (_req, res) => {
   res.json({ success: true, data: categories });
 });
 
+// GET - Obtenir uniquement les actualités publiées (filtrage + pagination)
+exports.getPublishedNews = asyncHandler(async (req, res) => {
+  const { category, featured, limit = 10, page = 1 } = req.query;
+
+  // Construire le filtre Sequelize en forçant published = true
+  const whereClause = { published: true };
+  if (category && category !== "all") {
+    whereClause.category = String(category);
+  }
+  if (featured === "true") {
+    whereClause.featured = true;
+  }
+
+  const pageNum = parseInt(page) || 1;
+  const limitNum = parseInt(limit) || 10;
+  const offset = (pageNum - 1) * limitNum;
+
+  const { rows: items, count: totalItems } = await News.findAndCountAll({
+    where: whereClause,
+    order: [["publishedAt", "DESC"]],
+    limit: limitNum,
+    offset,
+  });
+
+  res.json({
+    success: true,
+    data: items,
+    pagination: {
+      currentPage: pageNum,
+      totalPages: Math.ceil(totalItems / limitNum),
+      totalItems,
+      hasNextPage: pageNum * limitNum < totalItems,
+      hasPrevPage: pageNum > 1,
+    },
+  });
+});
+
 // GET - Obtenir une actualité par slug ou id numérique
 exports.getNewsBySlugOrId = asyncHandler(async (req, res) => {
   const { slugOrId } = req.params;
