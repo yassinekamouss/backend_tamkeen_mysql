@@ -30,8 +30,7 @@ exports.getAllNews = asyncHandler(async (req, res) => {
   if (featured === "true") {
     whereClause.featured = true;
   }
-  // published != false
-  whereClause.published = { [Op.ne]: false };
+ 
 
   const pageNum = parseInt(page) || 1;
   const limitNum = parseInt(limit) || 10;
