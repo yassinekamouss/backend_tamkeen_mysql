@@ -10,11 +10,12 @@ const BASE_UPLOAD_PATH = process.env.NODE_ENV === "production"
 
 
 /**
-* Construit l'URL publique complète pour l'image.
-*/
-const buildNewsImageUrl = (filename, req) => {
-  // Utilisation de req.protocol et req.get("host") pour une URL absolue comme dans votre exemple Programme.
-  return `${req.protocol}://${req.get("host")}/uploads/news/${filename}`;
+ * Pour réduire la complexité côté serveur on stocke désormais uniquement le filename
+ * dans la base de données. Le frontend préfixera ce filename par l'URL publique.
+ */
+const buildNewsImageUrl = (filename /*, req */) => {
+  // Renvoie seulement le filename pour stockage en base.
+  return filename;
 };
 
 // GET - Obtenir toutes les actualités avec filtres et pagination (MongoDB)
@@ -111,15 +112,15 @@ exports.createNews = asyncHandler(async (req, res) => {
   const file = req.file; // Fichier uploadé par Multer
 
   // --- LOGIQUE D'UPLOAD D'IMAGE ---
-  let imageUrl = req.body.image || ""; // Par défaut, tente de prendre l'URL si elle existe
+  // On ne stocke que le filename. Si le client a fourni une URL, on en prend le dernier segment.
+  let imageFilename = req.body.image || "";
 
   if (file) {
-    // Si un fichier est uploadé, construire l'URL publique
-    imageUrl = buildNewsImageUrl(file.filename, req);
-  } else if (!imageUrl) {
-    // Optionnel : Forcer l'image pour la création si aucune n'est fournie (upload ou URL)
-    // Si c'est obligatoire :
-    // return res.status(400).json({ success: false, message: "L'image (upload ou URL) est requise." });
+    // Si un fichier est uploadé, on stocke son filename
+    imageFilename = file.filename;
+  } else if (imageFilename) {
+    // Si client a fourni une URL ou un path, garder seulement le nom du fichier
+    imageFilename = String(imageFilename).split('/').pop();
   }
   // ---------------------------------
 
@@ -143,7 +144,7 @@ exports.createNews = asyncHandler(async (req, res) => {
     title,
     excerpt,
     content,
-    image: imageUrl, // <-- Utiliser l'URL construite
+    image: imageFilename, // <-- Stocker uniquement le filename
     category,
     author,
     featured: featured === 'true', // Multer met les booléens en chaînes
@@ -199,26 +200,42 @@ exports.updateNews = asyncHandler(async (req, res) => {
 
   // --- 1. Gestion de l'image ---
   if (file) {
-    // Un nouveau fichier est uploadé
+    // Un nouveau fichier est uploadé -> stocker uniquement le filename
+    update.image = file.filename;
 
-    // Construire la nouvelle URL
-    const newImageUrl = buildNewsImageUrl(file.filename, req);
-    update.image = newImageUrl;
-
-    // Si une ancienne image locale existait, la préparer à la suppression
-    if (existingNews.image && existingNews.image.startsWith(`${req.protocol}://${req.get("host")}/uploads/news/`)) {
-      // Extraire le nom du fichier de l'URL existante
-      oldFilenameToDelete = existingNews.image.split('/').pop();
-    }
+    // Si une ancienne image locale existait, la préparer à la suppression.
+    try {
+      const prev = existingNews.image ? String(existingNews.image) : "";
+      const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/news/`;
+      if (prev) {
+        if (prev.startsWith(hostPrefix) || prev.includes('/uploads/news/')) {
+          oldFilenameToDelete = prev.split('/').pop();
+        } else if (!prev.includes('/')) {
+          // valeur déjà stockée comme filename
+          oldFilenameToDelete = prev;
+        }
+      }
+    } catch (e) { }
   } else if (update.image === "") {
-    // Cas où l'utilisateur a délibérément vidé le champ image sans uploader de nouveau fichier
-    // On prépare l'ancienne image locale à la suppression.
-    if (existingNews.image && existingNews.image.startsWith(`${req.protocol}://${req.get("host")}/uploads/news/`)) {
-      oldFilenameToDelete = existingNews.image.split('/').pop();
-    }
+    // Utilisateur veut supprimer l'image : préparer suppression de l'ancienne image locale si applicable
+    try {
+      const prev = existingNews.image ? String(existingNews.image) : "";
+      const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/news/`;
+      if (prev) {
+        if (prev.startsWith(hostPrefix) || prev.includes('/uploads/news/')) {
+          oldFilenameToDelete = prev.split('/').pop();
+        } else if (!prev.includes('/')) {
+          oldFilenameToDelete = prev;
+        }
+      }
+    } catch (e) { }
+    // ensure we store empty string
+    update.image = "";
   } else {
-    // Pas de nouveau fichier, l'ancienne URL a été renvoyée dans update.image : rien à faire.
-    // L'URL existante est conservée via update.image = req.body.image
+    // Pas de nouveau fichier: si client a envoyé une URL dans update.image, conserver seulement le filename
+    if (update.image && typeof update.image === 'string') {
+      if (update.image.includes('/')) update.image = update.image.split('/').pop();
+    }
   }
 
   // --- 2. Conversion des champs du FormData ---
@@ -226,6 +243,11 @@ exports.updateNews = asyncHandler(async (req, res) => {
   // Convertir les chaînes 'true'/'false' en booléens
   if (update.featured !== undefined) update.featured = update.featured === 'true';
   if (update.published !== undefined) update.published = update.published === 'true';
+
+  // Si update.image est une URL complète, normaliser pour ne garder que le filename
+  if (update.image && typeof update.image === 'string' && update.image.includes('/')) {
+    update.image = update.image.split('/').pop();
+  }
 
   // --- 3. Mise à jour de la Base de Données ---
   await News.update(update, { where: { id: numId } });
@@ -299,6 +321,9 @@ exports.deleteNews = asyncHandler(async (req, res) => {
     const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/news/`;
     if (imageToDeleteUrl.startsWith(hostPrefix) || imageToDeleteUrl.includes("/uploads/news/")) {
       oldFilenameToDelete = imageToDeleteUrl.split("/").pop();
+    } else if (!imageToDeleteUrl.includes('/')) {
+      // valeur déjà stockée comme filename
+      oldFilenameToDelete = imageToDeleteUrl;
     }
   }
 

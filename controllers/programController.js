@@ -88,11 +88,13 @@ exports.deleteProgram = asyncHandler(async (req, res) => {
           ? String(deletedProgram.hero.image)
           : "";
       const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
-      if (
-        imageUrl &&
-        (imageUrl.startsWith(hostPrefix) || imageUrl.includes("/uploads/programs/"))
-      ) {
-        oldFilenameToDelete = imageUrl.split("/").pop();
+      if (imageUrl) {
+        if (imageUrl.startsWith(hostPrefix) || imageUrl.includes("/uploads/programs/")) {
+          oldFilenameToDelete = imageUrl.split("/").pop();
+        } else if (!imageUrl.includes('/')) {
+          // valeur stockée comme filename
+          oldFilenameToDelete = imageUrl;
+        }
       }
     } catch (e) {
       // ignore parsing errors
@@ -197,20 +199,21 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
     // Prepare new image URL
     let imageUrl = req.body.image || "";
 
-    // If a new file is uploaded, build its public URL and schedule deletion of previous local file
+    // If a new file is uploaded, store its filename and schedule deletion of previous local file
     if (req.file) {
       const fileName = req.file.filename;
-      imageUrl = `${req.protocol}://${req.get("host")}/uploads/programs/${fileName}`;
+      imageUrl = fileName;
 
       try {
         const prevImage =
           program.hero && program.hero.image ? String(program.hero.image) : "";
         const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
-        if (
-          prevImage &&
-          (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/"))
-        ) {
-          oldFilenameToDelete = prevImage.split("/").pop();
+        if (prevImage) {
+          if (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/")) {
+            oldFilenameToDelete = prevImage.split("/").pop();
+          } else if (!prevImage.includes('/')) {
+            oldFilenameToDelete = prevImage;
+          }
         }
       } catch (e) { }
     } else if (req.body.image === "") {
@@ -221,16 +224,19 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
         const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
         if (
           prevImage &&
-          (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/"))
+          (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/") || !prevImage.includes('/'))
         ) {
           oldFilenameToDelete = prevImage.split("/").pop();
         }
       } catch (e) { }
       imageUrl = "";
     } else {
-      // Keep provided URL or existing one
+      // Keep provided URL or existing one. If it's a URL, keep only filename.
       if (!imageUrl && program.hero && program.hero.image) {
         imageUrl = program.hero.image;
+      }
+      if (imageUrl && typeof imageUrl === 'string' && imageUrl.includes('/')) {
+        imageUrl = imageUrl.split('/').pop();
       }
     }
 

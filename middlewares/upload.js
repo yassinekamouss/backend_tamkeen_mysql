@@ -14,16 +14,21 @@ const createUploadMiddleware = (targetFolder) => {
     : path.join(__dirname, "../uploads");             // Base pour le développement
 
   // 2. Définition du chemin spécifique (combiné avec targetFolder)
+  // note: we don't create the folder here at app startup anymore.
+  // The destination callback will ensure the folder exists when a file is uploaded.
   const uploadDir = path.join(baseUploadDir, targetFolder);
-
-  // 3. Vérifie/Crée le dossier cible spécifique
-  if (!fs.existsSync(uploadDir)) {
-    fs.mkdirSync(uploadDir, { recursive: true });
-  }
 
   // 4. Configuration du stockage (utilise le dossier dynamique)
   const storage = multer.diskStorage({
     destination: (req, file, cb) => {
+      // Ensure the upload directory exists at the time of upload (lazy creation).
+      try {
+        if (!fs.existsSync(uploadDir)) {
+          fs.mkdirSync(uploadDir, { recursive: true });
+        }
+      } catch (err) {
+        return cb(err);
+      }
       // Le chemin 'uploadDir' est capturé par la closure de la fonction createUploadMiddleware
       cb(null, uploadDir);
     },

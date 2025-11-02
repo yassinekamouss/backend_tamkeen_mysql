@@ -8,8 +8,9 @@ const BASE_UPLOAD_PATH = process.env.NODE_ENV === "production"
   ? path.join(__dirname, "../../public_html/uploads/partenaires")
   : path.join(__dirname, "../uploads/partenaires");
 
-const buildPartenaireImageUrl = (filename, req) => {
-  return `${req.protocol}://${req.get("host")}/uploads/partenaires/${filename}`;
+// We store only the filename in DB; the frontend will prefix the public URL.
+const buildPartenaireImageUrl = (filename /*, req */) => {
+  return filename;
 };
 
 exports.createPartenaire = asyncHandler(async (req, res) => {
@@ -18,7 +19,8 @@ exports.createPartenaire = asyncHandler(async (req, res) => {
 
   let imageUrl = "";
   if (file) {
-    imageUrl = buildPartenaireImageUrl(file.filename, req);
+    // store only filename
+    imageUrl = file.filename;
   }
 
   if (!nom) {
@@ -71,12 +73,20 @@ exports.modifyPartenaire = asyncHandler(async (req, res) => {
   let oldFilenameToDelete = null;
 
   if (file) {
-    const newImageUrl = buildPartenaireImageUrl(file.filename, req);
-    update.img = newImageUrl;
+    // store only filename
+    update.img = file.filename;
 
-    if (existingPartenaire.img && existingPartenaire.img.startsWith(`${req.protocol}://${req.get("host")}/uploads/partenaires/`)) {
-      oldFilenameToDelete = existingPartenaire.img.split('/').pop();
-    }
+    try {
+      const prev = existingPartenaire.img ? String(existingPartenaire.img) : "";
+      const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/partenaires/`;
+      if (prev) {
+        if (prev.startsWith(hostPrefix) || prev.includes('/uploads/partenaires/')) {
+          oldFilenameToDelete = prev.split('/').pop();
+        } else if (!prev.includes('/')) {
+          oldFilenameToDelete = prev;
+        }
+      }
+    } catch (e) { }
   }
 
   await Partenaire.update(update, { where: { id } });
@@ -104,12 +114,24 @@ exports.deletePartenaire = asyncHandler(async (req, res) => {
     return api.error(res, "Partenaire non trouvé");
   }
 
-  if (deletedPartenaire.img && deletedPartenaire.img.includes("/uploads/partenaires/")) {
-    const filename = deletedPartenaire.img.split('/').pop();
-    const filePath = path.join(BASE_UPLOAD_PATH, filename);
-    fs.unlink(filePath, (err) => {
-      if (err) console.error("Erreur lors de la suppression du fichier:", err);
-    });
+  if (deletedPartenaire.img) {
+    let filename = null;
+    try {
+      const img = String(deletedPartenaire.img);
+      if (img.includes('/uploads/partenaires/') || img.startsWith(`${req.protocol}://${req.get("host")}/uploads/partenaires/`)) {
+        filename = img.split('/').pop();
+      } else if (!img.includes('/')) {
+        // valeur stockée comme filename
+        filename = img;
+      }
+    } catch (e) { }
+
+    if (filename) {
+      const filePath = path.join(BASE_UPLOAD_PATH, filename);
+      fs.unlink(filePath, (err) => {
+        if (err) console.error("Erreur lors de la suppression du fichier:", err);
+      });
+    }
   }
 
   await Partenaire.destroy({ where: { id } });
