@@ -1,6 +1,8 @@
 const express = require("express");
 const router = express.Router();
 const authAdmin = require("../middlewares/authAdmin");
+const upload = require("../middlewares/upload");
+const uploadNewsImage = upload("news");
 const {
   getAllNews,
   getNewsCategories,
@@ -21,10 +23,10 @@ router.get("/:slugOrId", getNewsBySlugOrId);
 
 // Routes admin (CRUD)
 // POST /api/news - Créer une nouvelle actualité
-router.post("/", authAdmin, createNews);
+router.post("/", authAdmin, uploadNewsImage.single("image"), createNews);
 
 // PUT /api/news/:id - Mettre à jour une actualité
-router.put("/:id", authAdmin, updateNews);
+router.put("/:id", authAdmin, uploadNewsImage.single("image"), updateNews);
 
 // DELETE /api/news/:id - Supprimer une actualité
 router.delete("/:id", authAdmin, deleteNews);

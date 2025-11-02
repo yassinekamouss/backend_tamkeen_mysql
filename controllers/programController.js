@@ -4,6 +4,14 @@ const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
 const { logActivity } = require("../utils/activity");
 
+// Add filesystem utilities and base upload path for programs
+const fs = require("fs");
+const path = require("path");
+const BASE_UPLOAD_PATH =
+  process.env.NODE_ENV === "production"
+    ? path.join(__dirname, "../../public_html/uploads/programs")
+    : path.join(__dirname, "../uploads/programs");
+
 // Créer un programme
 exports.createProgram = asyncHandler(async (req, res) => {
   const savedProgram = await Program.create(req.body);
@@ -17,7 +25,7 @@ exports.createProgram = asyncHandler(async (req, res) => {
       meta: {},
       actor: req.admin || null,
     });
-  } catch {}
+  } catch { }
   return api.created(res, { program: savedProgram });
 });
 
@@ -60,7 +68,7 @@ exports.updateProgram = asyncHandler(async (req, res) => {
       meta: {},
       actor: req.admin || null,
     });
-  } catch {}
+  } catch { }
   const plain = updatedProgram.get
     ? updatedProgram.get({ plain: true })
     : updatedProgram;
@@ -72,7 +80,37 @@ exports.deleteProgram = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const deletedProgram = await Program.findByPk(id);
   if (deletedProgram) {
+    // Determine if hero image is a local uploaded file and get its filename
+    let oldFilenameToDelete = null;
+    try {
+      const imageUrl =
+        deletedProgram.hero && deletedProgram.hero.image
+          ? String(deletedProgram.hero.image)
+          : "";
+      const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
+      if (
+        imageUrl &&
+        (imageUrl.startsWith(hostPrefix) || imageUrl.includes("/uploads/programs/"))
+      ) {
+        oldFilenameToDelete = imageUrl.split("/").pop();
+      }
+    } catch (e) {
+      // ignore parsing errors
+    }
+
     await Program.destroy({ where: { id } });
+
+    // Delete the old local file if applicable (best-effort)
+    if (oldFilenameToDelete) {
+      const oldFilePath = path.join(BASE_UPLOAD_PATH, oldFilenameToDelete);
+      fs.unlink(oldFilePath, (err) => {
+        if (err) {
+          console.error(`Erreur lors de la suppression du fichier du programme: ${oldFilePath}`, err);
+        } else {
+          console.log(`Fichier de programme supprimé: ${oldFilePath}`);
+        }
+      });
+    }
   }
   if (!deletedProgram) {
     return api.error(res, "Programme non trouvé", 404);
@@ -86,7 +124,7 @@ exports.deleteProgram = asyncHandler(async (req, res) => {
       meta: {},
       actor: req.admin || null,
     });
-  } catch {}
+  } catch { }
   return api.ok(res, { message: "Programme supprimé avec succès" });
 });
 
@@ -108,7 +146,7 @@ exports.toggleProgramActive = asyncHandler(async (req, res) => {
       meta: { isActive: program.isActive },
       actor: req.admin || null,
     });
-  } catch {}
+  } catch { }
   return api.ok(res, {
     message: `Programme ${program.isActive ? "activé" : "désactivé"}`,
     program: {
@@ -127,12 +165,24 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
     return api.error(res, "Programme non trouvé", 404);
   }
 
-  
-
   // Convertir isHero en boolean
   const isHero = req.body.isHero === "true" || req.body.isHero === true;
 
+  let oldFilenameToDelete = null;
+
   if (!isHero) {
+    // If we are unsetting hero, delete previous local image (if any)
+    try {
+      const prevImage =
+        program.hero && program.hero.image ? String(program.hero.image) : "";
+      const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
+      if (
+        prevImage &&
+        (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/"))
+      ) {
+        oldFilenameToDelete = prevImage.split("/").pop();
+      }
+    } catch (e) { }
     program.hero = {
       isHero: false,
       image: "",
@@ -144,12 +194,45 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
       descriptionAr: "",
     };
   } else {
+    // Prepare new image URL
     let imageUrl = req.body.image || "";
 
+    // If a new file is uploaded, build its public URL and schedule deletion of previous local file
     if (req.file) {
       const fileName = req.file.filename;
-   imageUrl = `${req.protocol}://${req.get("host")}/uploads/programs/${fileName}`;
- }
+      imageUrl = `${req.protocol}://${req.get("host")}/uploads/programs/${fileName}`;
+
+      try {
+        const prevImage =
+          program.hero && program.hero.image ? String(program.hero.image) : "";
+        const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
+        if (
+          prevImage &&
+          (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/"))
+        ) {
+          oldFilenameToDelete = prevImage.split("/").pop();
+        }
+      } catch (e) { }
+    } else if (req.body.image === "") {
+      // If client explicitly cleared the image field, schedule deletion of previous local file
+      try {
+        const prevImage =
+          program.hero && program.hero.image ? String(program.hero.image) : "";
+        const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
+        if (
+          prevImage &&
+          (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/"))
+        ) {
+          oldFilenameToDelete = prevImage.split("/").pop();
+        }
+      } catch (e) { }
+      imageUrl = "";
+    } else {
+      // Keep provided URL or existing one
+      if (!imageUrl && program.hero && program.hero.image) {
+        imageUrl = program.hero.image;
+      }
+    }
 
     program.hero = {
       isHero: true,
@@ -165,6 +248,18 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
 
   await program.save();
 
+  // After saving, delete the old physical file if we scheduled one
+  if (oldFilenameToDelete) {
+    const oldFilePath = path.join(BASE_UPLOAD_PATH, oldFilenameToDelete);
+    fs.unlink(oldFilePath, (err) => {
+      if (err) {
+        console.error(`Erreur lors de la suppression de l'ancien fichier program hero: ${oldFilePath}`, err);
+      } else {
+        console.log(`Ancien fichier program hero supprimé: ${oldFilePath}`);
+      }
+    });
+  }
+
   return api.ok(res, {
     message: program.hero.isHero
       ? "Programme publié avec succès"
@@ -173,19 +268,17 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
   });
 });
 
-
-
 // Obtenir les programmes publiés (hero)
 exports.getHeroPrograms = asyncHandler(async (req, res) => {
   const heroPrograms = await Program.findAll({
     // Dites à Sequelize: "Prends la colonne 'id', mais renvoie-la sous le nom '_id'"
-    attributes: [ ['id', '_id'], 'hero' ], 
+    attributes: [['id', '_id'], 'hero'],
     where: {
       isActive: true,
-      'hero.isHero': true 
+      'hero.isHero': true
     }
   });
 
   // Le JSON sera maintenant : [ { "_id": 1, "hero": {...} }, ... ]
-  return res.status(200).json(heroPrograms); 
-});   
+  return res.status(200).json(heroPrograms);
+});

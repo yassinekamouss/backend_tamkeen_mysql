@@ -2,6 +2,20 @@ const asyncHandler = require("../utils/asyncHandler");
 const { Op, fn, col, where } = require("sequelize");
 const News = require("../models/News");
 const { logActivity } = require("../utils/activity");
+const fs = require('fs');
+const path = require('path');
+const BASE_UPLOAD_PATH = process.env.NODE_ENV === "production"
+  ? path.join(__dirname, "../../public_html/uploads/news")
+  : path.join(__dirname, "../uploads/news");
+
+
+/**
+* Construit l'URL publique complète pour l'image.
+*/
+const buildNewsImageUrl = (filename, req) => {
+  // Utilisation de req.protocol et req.get("host") pour une URL absolue comme dans votre exemple Programme.
+  return `${req.protocol}://${req.get("host")}/uploads/news/${filename}`;
+};
 
 // GET - Obtenir toutes les actualités avec filtres et pagination (MongoDB)
 exports.getAllNews = asyncHandler(async (req, res) => {
@@ -85,7 +99,7 @@ exports.createNews = asyncHandler(async (req, res) => {
     title,
     excerpt,
     content,
-    image,
+    // Retire 'image' du destructuring initial, on la gère séparément
     category,
     author,
     featured,
@@ -94,7 +108,29 @@ exports.createNews = asyncHandler(async (req, res) => {
     publishedAt,
   } = req.body;
 
+  const file = req.file; // Fichier uploadé par Multer
+
+  // --- LOGIQUE D'UPLOAD D'IMAGE ---
+  let imageUrl = req.body.image || ""; // Par défaut, tente de prendre l'URL si elle existe
+
+  if (file) {
+    // Si un fichier est uploadé, construire l'URL publique
+    imageUrl = buildNewsImageUrl(file.filename, req);
+  } else if (!imageUrl) {
+    // Optionnel : Forcer l'image pour la création si aucune n'est fournie (upload ou URL)
+    // Si c'est obligatoire :
+    // return res.status(400).json({ success: false, message: "L'image (upload ou URL) est requise." });
+  }
+  // ---------------------------------
+
+  // Validation des champs requis
   if (!title || !excerpt || !content || !category || !author) {
+    // Nettoyer le fichier s'il a été uploadé mais que d'autres champs manquent
+    if (file) {
+      fs.unlink(path.join(BASE_UPLOAD_PATH, file.filename), (err) => {
+        if (err) console.error("Erreur lors de la suppression du fichier:", err);
+      });
+    }
     return res.status(400).json({
       success: false,
       message:
@@ -102,17 +138,17 @@ exports.createNews = asyncHandler(async (req, res) => {
     });
   }
 
+  // Création en base de données
   const created = await News.create({
     title,
     excerpt,
     content,
-    image: image || "",
+    image: imageUrl, // <-- Utiliser l'URL construite
     category,
     author,
-    featured: !!featured,
+    featured: featured === 'true', // Multer met les booléens en chaînes
     externalUrl: externalUrl || "",
-    published: !!published,
-    // Utiliser la date fournie sinon maintenant
+    published: published === 'true',
     publishedAt: publishedAt ? new Date(publishedAt) : new Date(),
   });
 
@@ -131,27 +167,91 @@ exports.createNews = asyncHandler(async (req, res) => {
       meta: { category: created.category },
       actor: req.admin || null,
     });
-  } catch {}
+  } catch { }
 });
 
 // PUT - Mettre à jour une actualité (Admin)
 exports.updateNews = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const numId = parseInt(id);
+
   if (Number.isNaN(numId)) {
     return res.status(400).json({ success: false, message: "ID invalide" });
   }
 
-  const update = { ...req.body };
-  if (update.publishedAt) update.publishedAt = new Date(update.publishedAt);
+  const file = req.file; // Fichier uploadé par Multer
 
-  await News.update(update, { where: { id: numId } });
-  const updated = await News.findByPk(numId);
-
-  if (!updated) {
+  const existingNews = await News.findByPk(numId);
+  if (!existingNews) {
+    // Nettoyer le nouveau fichier si l'article n'existe pas
+    if (file) {
+      fs.unlink(path.join(BASE_UPLOAD_PATH, file.filename), (err) => {
+        if (err) console.error("Erreur lors de la suppression du fichier:", err);
+      });
+    }
     return res
       .status(404)
       .json({ success: false, message: "Article non trouvé" });
+  }
+
+  let update = { ...req.body };
+  let oldFilenameToDelete = null; // Nom du fichier à supprimer
+
+  // --- 1. Gestion de l'image ---
+  if (file) {
+    // Un nouveau fichier est uploadé
+
+    // Construire la nouvelle URL
+    const newImageUrl = buildNewsImageUrl(file.filename, req);
+    update.image = newImageUrl;
+
+    // Si une ancienne image locale existait, la préparer à la suppression
+    if (existingNews.image && existingNews.image.startsWith(`${req.protocol}://${req.get("host")}/uploads/news/`)) {
+      // Extraire le nom du fichier de l'URL existante
+      oldFilenameToDelete = existingNews.image.split('/').pop();
+    }
+  } else if (update.image === "") {
+    // Cas où l'utilisateur a délibérément vidé le champ image sans uploader de nouveau fichier
+    // On prépare l'ancienne image locale à la suppression.
+    if (existingNews.image && existingNews.image.startsWith(`${req.protocol}://${req.get("host")}/uploads/news/`)) {
+      oldFilenameToDelete = existingNews.image.split('/').pop();
+    }
+  } else {
+    // Pas de nouveau fichier, l'ancienne URL a été renvoyée dans update.image : rien à faire.
+    // L'URL existante est conservée via update.image = req.body.image
+  }
+
+  // --- 2. Conversion des champs du FormData ---
+  if (update.publishedAt) update.publishedAt = new Date(update.publishedAt);
+  // Convertir les chaînes 'true'/'false' en booléens
+  if (update.featured !== undefined) update.featured = update.featured === 'true';
+  if (update.published !== undefined) update.published = update.published === 'true';
+
+  // --- 3. Mise à jour de la Base de Données ---
+  await News.update(update, { where: { id: numId } });
+  const updated = await News.findByPk(numId); // Récupérer l'entité mise à jour
+
+  if (!updated) {
+    // Logique de nettoyage si la mise à jour DB échoue (cas rare mais sécuritaire)
+    if (file) {
+      fs.unlink(path.join(BASE_UPLOAD_PATH, file.filename), (err) => { });
+    }
+    return res
+      .status(404)
+      .json({ success: false, message: "Article non trouvé après mise à jour" });
+  }
+
+  // --- 4. Suppression de l'Ancien Fichier (Nettoyage du Disque) ---
+  if (oldFilenameToDelete) {
+    const oldFilePath = path.join(BASE_UPLOAD_PATH, oldFilenameToDelete);
+    fs.unlink(oldFilePath, (err) => {
+      if (err) {
+        // Notez l'erreur, mais ne bloquez pas la réponse du client
+        console.error(`Erreur lors de la suppression de l'ancien fichier: ${oldFilePath}`, err);
+      } else {
+        console.log(`Ancien fichier supprimé: ${oldFilePath}`);
+      }
+    });
   }
 
   res.json({
@@ -168,31 +268,64 @@ exports.updateNews = asyncHandler(async (req, res) => {
       meta: { category: updated.category },
       actor: req.admin || null,
     });
-  } catch {}
+  } catch { }
 });
 
 // DELETE - Supprimer une actualité (Admin)
 exports.deleteNews = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const numId = parseInt(id);
+
   if (Number.isNaN(numId)) {
     return res.status(400).json({ success: false, message: "ID invalide" });
   }
 
+  // 1. Trouver l'article AVANT la suppression pour récupérer les données, y compris l'image
   const deleted = await News.findByPk(numId);
-  if (deleted) {
-    await News.destroy({ where: { id: numId } });
-  }
+
   if (!deleted) {
     return res
       .status(404)
       .json({ success: false, message: "Article non trouvé" });
   }
+
+  const imageToDeleteUrl = deleted.image;
+  let oldFilenameToDelete = null;
+
+  // 2. Déterminer si l'image est un fichier local à supprimer
+  // Vérifier si l'URL correspond à une image locale de votre dossier /uploads/news/
+  // Utiliser une vérification hôte-complète ou une inclusion du segment /uploads/news/
+  if (imageToDeleteUrl) {
+    const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/news/`;
+    if (imageToDeleteUrl.startsWith(hostPrefix) || imageToDeleteUrl.includes("/uploads/news/")) {
+      oldFilenameToDelete = imageToDeleteUrl.split("/").pop();
+    }
+  }
+
+  // 3. Supprimer l'entrée de la base de données
+  await News.destroy({ where: { id: numId } });
+
+  // 4. Suppression du Fichier Physique (Nettoyage du Disque)
+  if (oldFilenameToDelete) {
+    const oldFilePath = path.join(BASE_UPLOAD_PATH, oldFilenameToDelete);
+    fs.unlink(oldFilePath, (err) => {
+      if (err) {
+        // Noter l'erreur, mais ne pas bloquer la réponse du client.
+        console.error(`Erreur lors de la suppression du fichier lié à l'article ${numId}: ${oldFilePath}`, err);
+      } else {
+        console.log(`Fichier d'actualité supprimé: ${oldFilePath}`);
+      }
+    });
+  }
+
+  // 5. Réponse au client
   res.json({
     success: true,
     data: deleted,
     message: "Actualité supprimée avec succès",
   });
+
+  // Log activity (best effort)
   try {
     await logActivity(req, {
       type: "news_deleted",
@@ -202,5 +335,5 @@ exports.deleteNews = asyncHandler(async (req, res) => {
       meta: { category: deleted.category },
       actor: req.admin || null,
     });
-  } catch {}
+  } catch { }
 });
