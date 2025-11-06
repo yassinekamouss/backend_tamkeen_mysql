@@ -10,128 +10,104 @@ const { logActivity } = require("../utils/activity");
 
 exports.verifierElegibilite = asyncHandler(async (req, res) => {
   try {
-    const data = req.body;
+const data = req.body;
 
-    // Important: autoriser le même email sur des types différents
-    let personne = await Personne.findOne({
-      where: { email: data.email, applicantType: data.applicantType },
-    });
+// 🔎 Recherche de la personne existante (même email + type)
+let personne = await Personne.findOne({
+  where: { email: data.email, applicantType: data.applicantType },
+});
 
-    if (personne) {
-      if (data.applicantType === "physique") {
-        const infosIdentiques =
-          personne.nom === data.nom &&
-          personne.prenom === data.prenom &&
-          Number(personne.age) === Number(data.age) &&
-          personne.sexe === data.sexe;
+// 🧩 Fonction robuste pour parser les téléphones
+function parseTelephones(telephones) {
+  if (!telephones) return [];
+  try {
+    let parsed = telephones;
 
-        if (!infosIdentiques) {
-          return api.error(
-            res,
-            "Cet email est déjà utilisé par une autre personne physique avec des informations différentes (hors numéro).",
-            400
-          );
-        }
-      } else if (data.applicantType === "morale") {
-        const infosIdentiques =
-          personne.nomEntreprise === data.nomEntreprise &&
-          personne.email === data.email;
-
-        if (!infosIdentiques) {
-          return api.error(
-            res,
-            "Cet email est déjà utilisé par une autre entreprise avec des informations différentes (hors numéro).",
-            400
-          );
-        }
-      } else {
-        // --- CAS 2 et 3 : même type ---
-        if (data.applicantType === "physique") {
-          const infosIdentiques =
-            personne.nom === data.nom &&
-            personne.prenom === data.prenom &&
-            Number(personne.age) === Number(data.age) &&
-            personne.sexe === data.sexe;
-
-          if (infosIdentiques) {
-            // Même personne, on vérifie si le téléphone est déjà enregistré
-            if (personne.telephone !== data.telephone) {
-              // On peut ici garder l’ancien ou mettre à jour
-              const currentPhones = Array.isArray(personne.telephones)
-                ? personne.telephones
-                : [];
-              if (!currentPhones.includes(data.telephone)) {
-                currentPhones.push(data.telephone);
-                personne.telephones = currentPhones;
-                await personne.save();
-              }
-            }
-          } else {
-            // --- CAS 3 : même email, infos différentes ---
-            return api.error(
-              res,
-              "Cet email est déjà utilisé par une autre personne physique avec des informations différentes. Veuillez vérifier vos données.",
-              400
-            );
-          }
-        } else if (data.applicantType === "morale") {
-          const infosIdentiques = personne.nomEntreprise === data.nomEntreprise;
-
-          if (infosIdentiques) {
-            if (personne.telephone !== data.telephone) {
-              const currentPhones = Array.isArray(personne.telephones)
-                ? personne.telephones
-                : [];
-              if (!currentPhones.includes(data.telephone)) {
-                currentPhones.push(data.telephone);
-                personne.telephones = currentPhones;
-                await personne.save();
-              }
-            }
-          } else {
-            return api.error(
-              res,
-              "Cet email est déjà utilisé par une autre entreprise avec des informations différentes.",
-              400
-            );
-          }
-        } else {
-          return api.error(
-            res,
-            "Type de demandeur inconnu ou non valide.",
-            400
-          );
-        }
-      }
-
-      // Mettre à jour la liste des téléphones si un nouveau numéro est fourni
-      if (data.telephone) {
-        const currentPhones = Array.isArray(personne.telephones)
-          ? personne.telephones
-          : [];
-        if (!currentPhones.includes(data.telephone)) {
-          currentPhones.push(data.telephone);
-          personne.telephones = currentPhones;
-          const allowedEtats = ["En traitement", "En attente", "Terminé"];
-          if (!allowedEtats.includes(personne.etat)) {
-            personne.etat = "En attente";
-          }
-          await personne.save();
-        }
-      }
-    } else {
-      // --- Aucun utilisateur avec cet email → création normale ---
-      personne = await Personne.create({
-        applicantType: data.applicantType,
-        nom: data.nom,
-        prenom: data.prenom,
-        age: data.age,
-        sexe: data.sexe,
-        nomEntreprise: data.nomEntreprise,
-        email: data.email,
-        telephones: data.telephone ? [data.telephone] : [],
-      });
+    // Si c'est une chaîne JSON → on parse
+    if (typeof parsed === "string") {
+      parsed = JSON.parse(parsed);
     }
+
+    // Retourne toujours un tableau
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+if (personne) {
+  // --- Vérification identité selon type ---
+  let infosIdentiques = false;
+
+  if (data.applicantType === "physique") {
+    infosIdentiques =
+      personne.nom === data.nom &&
+      personne.prenom === data.prenom &&
+      personne.sexe === data.sexe;
+
+    // 🧠 Si les infos sont identiques mais l'âge a changé → on met à jour
+    if (infosIdentiques && data.age !== personne.age) {
+      personne.age = data.age;
+      await personne.save();
+    }
+  } else if (data.applicantType === "morale") {
+    infosIdentiques = personne.nomEntreprise === data.nomEntreprise;
+  } else {
+    return api.error(res, "Type de demandeur inconnu.", 400);
+  }
+
+  if (!infosIdentiques) {
+   const champDiff = data.applicantType === "physique"
+  ? "nom, prénom ou sexe"
+  : "nom de l'entreprise";
+
+return api.error(
+  res,
+  `Cet email est déjà utilisé par une autre ${
+    data.applicantType === "physique" ? "personne physique" : "entreprise"
+  } avec des informations différentes (${champDiff}).`,
+  400
+);
+  }
+
+  // --- Gestion du numéro de téléphone ---
+  let currentPhones = parseTelephones(personne.telephones);
+
+  if (data.telephone && !currentPhones.includes(data.telephone)) {
+    currentPhones.push(data.telephone);
+
+    // ✅ On enregistre directement sous forme de tableau (pas de double JSON)
+    personne.telephones = currentPhones;
+
+    // 🧠 Sequelize convertira en JSON automatiquement si le champ est JSON,
+    // sinon tu peux faire: JSON.stringify(currentPhones) une seule fois
+    // (pas besoin de re-encoder)
+
+    const allowedEtats = ["En traitement", "En attente", "Terminé"];
+    if (!allowedEtats.includes(personne.etat)) {
+      personne.etat = "En attente";
+    }
+
+    await personne.save();
+  }
+} else {
+  // --- Création d'une nouvelle personne ---
+  //  Pas besoin de double JSON.stringify ici non plus
+  const telephones = data.telephone ? [data.telephone] : [];
+
+  personne = await Personne.create({
+    applicantType: data.applicantType,
+    nom: data.nom,
+    prenom: data.prenom,
+    age: data.age,
+    sexe: data.sexe,
+    nomEntreprise: data.nomEntreprise,
+    email: data.email,
+    telephones: telephones, // stocké comme tableau
+    etat: "En attente",
+  });
+}
+
 
     // Récupérer tous les programmes actifs
     const activePrograms = await Program.findAll({ where: { isActive: true } });

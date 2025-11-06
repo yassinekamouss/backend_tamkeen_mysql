@@ -126,12 +126,22 @@ exports.loginAdmin = async (req, res) => {
 
 // GET /api/admin/
 
+// GET /api/admin/
 exports.getAllAdmins = async (req, res) => {
   try {
     const admins = await Admin.findAll({
-      attributes: { exclude: ["password"] },
+      attributes: ["id", "email", "username", "role"],
     });
-    res.status(200).json(admins);
+
+    // Reformater la réponse pour utiliser _id
+    const formattedAdmins = admins.map((admin) => ({
+      _id: admin.id,
+      email: admin.email,
+      username: admin.username,
+      role: admin.role,
+    }));
+
+    res.status(200).json(formattedAdmins);
   } catch (err) {
     console.error("Erreur getAllAdmins:", err);
     res.status(500).json({ message: "Erreur serveur." });
@@ -143,9 +153,17 @@ exports.getOtherAdmins = async (req, res) => {
   try {
     const admins = await Admin.findAll({
       where: { id: { [Op.ne]: req.admin.id } },
-      attributes: { exclude: ["password"] },
+      attributes: ["id", "email", "username", "role"],
     });
-    res.status(200).json(admins);
+
+    const formattedAdmins = admins.map((admin) => ({
+      _id: admin.id,
+      email: admin.email,
+      username: admin.username,
+      role: admin.role,
+    }));
+
+    res.status(200).json(formattedAdmins);
   } catch (err) {
     console.error("Erreur getOtherAdmins:", err);
     res.status(500).json({ message: "Erreur serveur." });
@@ -195,7 +213,8 @@ exports.getAdminProfile = async (req, res) => {
       return res.status(404).json({ message: "Admin non trouvé." });
     }
 
-    res.json({ admin });
+    res.json({ admin: { ...admin.toJSON(), _id: admin.id, id: undefined } });
+
   } catch (error) {
     console.error("Erreur getAdminProfile:", error);
     res.status(500).json({ message: "Erreur serveur" });

@@ -13,6 +13,7 @@ exports.getAllUsers = asyncHandler(async (req, res) => {
     include: [
       { model: Admin, as: "consultantAssocie", attributes: ["id", "username"] },
     ],
+      order: [["createdAt", "DESC"]],
   });
   const data = personnes.map((p) => {
     const plain = p.get ? p.get({ plain: true }) : p;
@@ -35,9 +36,10 @@ exports.exportUsers = asyncHandler(async (req, res) => {
     if (applicantType && applicantType !== "all") {
       filter.applicantType = applicantType;
     }
-    if (adminId) {
-      filter.consultantAssocie = adminId;
+      if (adminId) {
+      filter.consultantAssocieId = adminId;
     }
+
 
     // Récupérer les personnes
     const personnes = await Personne.findAll({
@@ -229,7 +231,13 @@ exports.getUserByconsultant = asyncHandler(async (req, res) => {
   const personnes = await Personne.findAll({
     where: { consultantAssocieId: req.params.id },
   });
-  return res.status(200).json(personnes);
+
+  const data = personnes.map((p) => ({
+    ...p.toJSON(),
+    _id: p.id,
+  }));
+
+  return res.status(200).json(data);
 });
 
 // Mettre à jour une personne
@@ -337,7 +345,14 @@ exports.updateUser = asyncHandler(async (req, res) => {
       console.warn("Activity log failed (user_updated):", e?.message || e);
     }
 
-    res.status(200).json(updated);
+   res.status(200).json({
+  ...updated.toJSON(),
+  _id: updated.id,
+  consultantAssocie: updated.consultantAssocie
+    ? { ...updated.consultantAssocie.toJSON(), _id: updated.consultantAssocie.id }
+    : null,
+});
+
   } catch (error) {
     console.error(error);
     res
