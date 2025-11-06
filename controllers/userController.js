@@ -92,7 +92,8 @@ exports.exportUsers = asyncHandler(async (req, res) => {
       { header: "statut_juridique", key: "statut_juridique", width: 20 },
       { header: "secteur_activite", key: "secteur_activite", width: 30 },
       { header: "annee_creation", key: "annee_creation", width: 15 },
-      { header: "chiffre_affaires", key: "chiffre_affaires", width: 25 },
+      { header: "montant_investissement", key: "montant_investissement", width: 25 },
+      { header: "chiffre_affaires_max", key: "chiffre_affaires_max", width: 25 },
       // { header: "est_eligible", key: "est_eligible", width: 15 },
       { header: "date_du_test", key: "date_du_test", width: 20 },
     ];
@@ -137,9 +138,13 @@ exports.exportUsers = asyncHandler(async (req, res) => {
         statut_juridique: test.statutJuridique || "N/A",
         secteur_activite: test.secteurTravail || "N/A",
         annee_creation: test.anneeCreation || "N/A",
-        chiffre_affaires: test.chiffreAffaires
+         chiffre_affaires_max: test.chiffreAffaires
           ? formatChiffreAffaires(test.chiffreAffaires)
           : "N/A",
+
+        // Nouveau champ ajouté
+        montant_investissement: test.montantInvestissement || "N/A",
+
         // est_eligible: test.programmesEligibles?.length > 0 ? 1 : 0,
         date_du_test: test.createdAt
           ? new Date(test.createdAt).toLocaleDateString("fr-FR")
@@ -183,13 +188,21 @@ exports.exportUsers = asyncHandler(async (req, res) => {
 
     // Fonctions utilitaires
     function formatChiffreAffaires(ca) {
-      if (ca.chiffreAffaire2024 !== undefined) {
-        if (ca.chiffreAffaire2024 === 0) return "FAUX";
-        if (ca.chiffreAffaire2024 > 0 && ca.chiffreAffaire2024 <= 1000000)
-          return "entre 0 et 1 Mdhs";
-        return ca.chiffreAffaire2024.toString();
+      if (!ca || typeof ca !== "object" || Object.keys(ca).length === 0) {
+        return "N/A";
       }
-      return "";
+
+      // Récupérer toutes les valeurs numériques valides
+      const valeurs = Object.values(ca)
+        .filter((v) => typeof v === "number" && !isNaN(v) && v >= 0);
+
+      if (valeurs.length === 0) return "N/A";
+
+      // Calcul du maximum
+      const max = Math.max(...valeurs);
+
+  
+      return max.toString();
     }
 
     // Envoi du fichier
