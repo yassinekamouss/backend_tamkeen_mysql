@@ -220,41 +220,80 @@ exports.getAdminProfile = async (req, res) => {
     res.status(500).json({ message: "Erreur serveur" });
   }
 };
-
 // POST /api/admin/:id/reset-password
 exports.resetPassword = async (req, res) => {
   const { id } = req.params;
 
   try {
-    // Vérifier si l'admin existe
     const admin = await Admin.findByPk(id);
     if (!admin) {
       return res.status(404).json({ message: "Admin non trouvé." });
     }
 
     const newPassword = crypto.randomBytes(6).toString("hex");
-
-    // Hacher le nouveau mot de passe
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    // Mettre à jour l'admin
     admin.password = hashedPassword;
     await admin.save();
 
-    // Envoyer le nouveau mot de passe par email
+    const logoUrl = `${process.env.FRONTEND_ORIGIN}/tamkeen.png`;
+
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; background-color:#f4f4f4; padding: 30px;">
+        <div style="max-width: 600px; margin: 0 auto; background:#ffffff; border-radius:10px; padding: 20px; box-shadow:0 3px 8px rgba(0,0,0,0.1);">
+
+          <div style="text-align:center; margin-bottom:20px;">
+            <img src="${logoUrl}" alt="Tamkeen Center" style="width:150px;"/>
+          </div>
+
+          <h2 style="color:#333; text-align:center;">Réinitialisation de Mot de Passe</h2>
+
+          <p style="color:#555; font-size:15px;">
+            Bonjour <strong>${admin.username || ""}</strong>,
+          </p>
+
+          <p style="color:#555; font-size:15px; line-height:1.6;">
+            Votre mot de passe a été réinitialisé avec succès.  
+            Voici votre nouveau mot de passe sécurisé :
+          </p>
+
+          <div style="margin: 25px 0; text-align:center;">
+            <div style="display:inline-block; padding:12px 20px; background:#007bff; color:#fff; font-size:18px; border-radius:8px; font-weight:bold;">
+              ${newPassword}
+            </div>
+          </div>
+
+        <p style="color:#555; font-size:15px; line-height:1.6;">
+        Veuillez utiliser ce nouveau mot de passe pour accéder à votre compte.
+      </p>
+
+
+          <div style="text-align:center; margin-top:30px;">
+            <a href="${process.env.FRONTEND_ORIGIN}/admin/login"
+               style="background:#28a745; color:white; padding:12px 18px; border-radius:6px; text-decoration:none; font-size:16px;">
+              Se connecter
+            </a>
+          </div>
+
+          <p style="text-align:center; color:#999; margin-top:30px; font-size:13px;">
+            Tamkeen Center • Support automatique
+          </p>
+
+        </div>
+      </div>
+    `;
+
     await sendEmail(
       admin.email,
       "Réinitialisation de votre mot de passe",
-      `Bonjour ${
-        admin.username || ""
-      },\n\nVotre nouveau mot de passe est : ${newPassword}\n\nVeuillez le changer après connexion.`
+      htmlContent
     );
 
-    res
-      .status(200)
-      .json({ message: "Mot de passe réinitialisé et envoyé par email." });
+    res.status(200).json({ message: "Mot de passe réinitialisé et envoyé par email." });
+
   } catch (err) {
     console.error("Erreur resetPassword:", err);
     res.status(500).json({ message: "Erreur serveur." });
   }
 };
+
