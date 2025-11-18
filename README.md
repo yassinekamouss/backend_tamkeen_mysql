@@ -54,6 +54,8 @@ API Node.js/Express pour les tests d'éligibilité aux programmes de subvention,
 - GET /api/test/eligibilite — liste paginée des tests (filtres)
 - GET /api/test/eligibilite/personne/:id — tests d'une personne
 
+Note: les champs de chiffre d'affaires sont dynamiques et suivent les 3 dernières années (année courante -1/-2/-3). Par exemple, en 2025, le backend attend et stocke `chiffreAffaire2024`, `chiffreAffaire2023`, `chiffreAffaire2022`. Une rétrocompatibilité est assurée si l'ancien schéma 2022/2023/2024 est encore envoyé.
+
 ### Chatbot
 
 - POST /api/chat — proxie OpenAI (si OPENAI_API_KEY)

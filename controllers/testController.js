@@ -10,104 +10,106 @@ const { logActivity } = require("../utils/activity");
 
 exports.verifierElegibilite = asyncHandler(async (req, res) => {
   try {
-const data = req.body;
+    const data = req.body;
 
-// 🔎 Recherche de la personne existante (même email + type)
-let personne = await Personne.findOne({
-  where: { email: data.email, applicantType: data.applicantType },
-});
+    // 🔎 Recherche de la personne existante (même email + type)
+    let personne = await Personne.findOne({
+      where: { email: data.email, applicantType: data.applicantType },
+    });
 
-// 🧩 Fonction robuste pour parser les téléphones
-function parseTelephones(telephones) {
-  if (!telephones) return [];
-  try {
-    let parsed = telephones;
+    // 🧩 Fonction robuste pour parser les téléphones
+    function parseTelephones(telephones) {
+      if (!telephones) return [];
+      try {
+        let parsed = telephones;
 
-    // Si c'est une chaîne JSON → on parse
-    if (typeof parsed === "string") {
-      parsed = JSON.parse(parsed);
+        // Si c'est une chaîne JSON → on parse
+        if (typeof parsed === "string") {
+          parsed = JSON.parse(parsed);
+        }
+
+        // Retourne toujours un tableau
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
     }
 
-    // Retourne toujours un tableau
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    return [];
-  }
-}
+    if (personne) {
+      // --- Vérification identité selon type ---
+      let infosIdentiques = false;
 
-if (personne) {
-  // --- Vérification identité selon type ---
-  let infosIdentiques = false;
+      if (data.applicantType === "physique") {
+        infosIdentiques =
+          personne.nom === data.nom &&
+          personne.prenom === data.prenom &&
+          personne.sexe === data.sexe;
 
-  if (data.applicantType === "physique") {
-    infosIdentiques =
-      personne.nom === data.nom &&
-      personne.prenom === data.prenom &&
-      personne.sexe === data.sexe;
+        // 🧠 Si les infos sont identiques mais l'âge a changé → on met à jour
+        if (infosIdentiques && data.age !== personne.age) {
+          personne.age = data.age;
+          await personne.save();
+        }
+      } else if (data.applicantType === "morale") {
+        infosIdentiques = personne.nomEntreprise === data.nomEntreprise;
+      } else {
+        return api.error(res, "Type de demandeur inconnu.", 400);
+      }
 
-    // 🧠 Si les infos sont identiques mais l'âge a changé → on met à jour
-    if (infosIdentiques && data.age !== personne.age) {
-      personne.age = data.age;
-      await personne.save();
+      if (!infosIdentiques) {
+        const champDiff =
+          data.applicantType === "physique"
+            ? "nom, prénom ou sexe"
+            : "nom de l'entreprise";
+
+        return api.error(
+          res,
+          `Cet email est déjà utilisé par une autre ${
+            data.applicantType === "physique"
+              ? "personne physique"
+              : "entreprise"
+          } avec des informations différentes (${champDiff}).`,
+          400
+        );
+      }
+
+      // --- Gestion du numéro de téléphone ---
+      let currentPhones = parseTelephones(personne.telephones);
+
+      if (data.telephone && !currentPhones.includes(data.telephone)) {
+        currentPhones.push(data.telephone);
+
+        // ✅ On enregistre directement sous forme de tableau (pas de double JSON)
+        personne.telephones = currentPhones;
+
+        // 🧠 Sequelize convertira en JSON automatiquement si le champ est JSON,
+        // sinon tu peux faire: JSON.stringify(currentPhones) une seule fois
+        // (pas besoin de re-encoder)
+
+        const allowedEtats = ["En traitement", "En attente", "Terminé"];
+        if (!allowedEtats.includes(personne.etat)) {
+          personne.etat = "En attente";
+        }
+
+        await personne.save();
+      }
+    } else {
+      // --- Création d'une nouvelle personne ---
+      //  Pas besoin de double JSON.stringify ici non plus
+      const telephones = data.telephone ? [data.telephone] : [];
+
+      personne = await Personne.create({
+        applicantType: data.applicantType,
+        nom: data.nom,
+        prenom: data.prenom,
+        age: data.age,
+        sexe: data.sexe,
+        nomEntreprise: data.nomEntreprise,
+        email: data.email,
+        telephones: telephones, // stocké comme tableau
+        etat: "En attente",
+      });
     }
-  } else if (data.applicantType === "morale") {
-    infosIdentiques = personne.nomEntreprise === data.nomEntreprise;
-  } else {
-    return api.error(res, "Type de demandeur inconnu.", 400);
-  }
-
-  if (!infosIdentiques) {
-   const champDiff = data.applicantType === "physique"
-  ? "nom, prénom ou sexe"
-  : "nom de l'entreprise";
-
-return api.error(
-  res,
-  `Cet email est déjà utilisé par une autre ${
-    data.applicantType === "physique" ? "personne physique" : "entreprise"
-  } avec des informations différentes (${champDiff}).`,
-  400
-);
-  }
-
-  // --- Gestion du numéro de téléphone ---
-  let currentPhones = parseTelephones(personne.telephones);
-
-  if (data.telephone && !currentPhones.includes(data.telephone)) {
-    currentPhones.push(data.telephone);
-
-    // ✅ On enregistre directement sous forme de tableau (pas de double JSON)
-    personne.telephones = currentPhones;
-
-    // 🧠 Sequelize convertira en JSON automatiquement si le champ est JSON,
-    // sinon tu peux faire: JSON.stringify(currentPhones) une seule fois
-    // (pas besoin de re-encoder)
-
-    const allowedEtats = ["En traitement", "En attente", "Terminé"];
-    if (!allowedEtats.includes(personne.etat)) {
-      personne.etat = "En attente";
-    }
-
-    await personne.save();
-  }
-} else {
-  // --- Création d'une nouvelle personne ---
-  //  Pas besoin de double JSON.stringify ici non plus
-  const telephones = data.telephone ? [data.telephone] : [];
-
-  personne = await Personne.create({
-    applicantType: data.applicantType,
-    nom: data.nom,
-    prenom: data.prenom,
-    age: data.age,
-    sexe: data.sexe,
-    nomEntreprise: data.nomEntreprise,
-    email: data.email,
-    telephones: telephones, // stocké comme tableau
-    etat: "En attente",
-  });
-}
-
 
     // Récupérer tous les programmes actifs
     const activePrograms = await Program.findAll({ where: { isActive: true } });
@@ -116,16 +118,33 @@ return api.error(
     const eligibleProgramNamesAndLinks = getPrograms(activePrograms, data);
 
     // Créer un nouveau test pour cette personne
+    // Années dynamiques pour le chiffre d'affaires (Y-1, Y-2, Y-3)
+    const currentYear = new Date().getFullYear();
+    const y1 = currentYear - 1;
+    const y2 = currentYear - 2;
+    const y3 = currentYear - 3;
+
     const created = await TestElegibilite.create({
       personneId: personne.id,
       secteurTravail: data.secteurTravail,
+      branche: data.branche || null,
       region: data.region,
       statutJuridique: data.statutJuridique,
       anneeCreation: data.anneeCreation,
       chiffreAffaires: {
-        chiffreAffaire2022: parseFloat(data.chiffreAffaire2022) || undefined,
-        chiffreAffaire2023: parseFloat(data.chiffreAffaire2023) || undefined,
-        chiffreAffaire2024: parseFloat(data.chiffreAffaire2024) || undefined,
+        // Lecture dynamique depuis le payload, avec fallback rétrocompatible
+        [`chiffreAffaire${y3}`]:
+          parseFloat(data[`chiffreAffaire${y3}`]) ||
+          parseFloat(data.chiffreAffaire2022) ||
+          undefined,
+        [`chiffreAffaire${y2}`]:
+          parseFloat(data[`chiffreAffaire${y2}`]) ||
+          parseFloat(data.chiffreAffaire2023) ||
+          undefined,
+        [`chiffreAffaire${y1}`]:
+          parseFloat(data[`chiffreAffaire${y1}`]) ||
+          parseFloat(data.chiffreAffaire2024) ||
+          undefined,
       },
       montantInvestissement: data.montantInvestissement,
       programmesEligibles: eligibleProgramNamesAndLinks.map((p) => p.name),
@@ -203,18 +222,18 @@ return api.error(
       `;
     }
 
-    //  Affichage clair des chiffres d'affaires
+    //  Affichage clair des chiffres d'affaires (années dynamiques)
     let chiffresAffairesTxt = "";
     const ca = created.chiffreAffaires || {};
-    if (
-      ca.chiffreAffaire2022 ||
-      ca.chiffreAffaire2023 ||
-      ca.chiffreAffaire2024
-    ) {
-      chiffresAffairesTxt +=
-        `2022 : ${ca.chiffreAffaire2022 ?? "—"} DH\n` +
-        `2023 : ${ca.chiffreAffaire2023 ?? "—"} DH\n` +
-        `2024 : ${ca.chiffreAffaire2024 ?? "—"} DH`;
+    const display = [
+      { year: y3, value: ca[`chiffreAffaire${y3}`] ?? ca.chiffreAffaire2022 },
+      { year: y2, value: ca[`chiffreAffaire${y2}`] ?? ca.chiffreAffaire2023 },
+      { year: y1, value: ca[`chiffreAffaire${y1}`] ?? ca.chiffreAffaire2024 },
+    ];
+    if (display.some((d) => d.value != null)) {
+      chiffresAffairesTxt = display
+        .map((d) => `${d.year} : ${d.value ?? "—"} DH`)
+        .join("\n");
     } else {
       chiffresAffairesTxt = "Non renseigné";
     }
@@ -257,6 +276,9 @@ return api.error(
           }</li>
           <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${
             created.secteurTravail || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${
+            created.branche || "—"
           }</li>
           <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${
             created.anneeCreation || "—"
@@ -345,6 +367,9 @@ return api.error(
           }</li>
           <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${
             created.secteurTravail || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${
+            created.branche || "—"
           }</li>
           <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${
             created.anneeCreation || "—"

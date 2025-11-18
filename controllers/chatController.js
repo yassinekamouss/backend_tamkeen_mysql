@@ -281,7 +281,7 @@
 // {
 //   "secteurActivite": "ActiviteTouristique",
 //   "typeApplicant": "physique",
-//   "region": "Casablanca-Settat", 
+//   "region": "Casablanca-Settat",
 //   "statutJuridique": "personne-physique-patente",
 //   "montantInvestissement": "1M-50M",
 //   "chiffreAffaires": 0
@@ -598,20 +598,16 @@ require("dotenv").config();
 
 // NOUVEAU: Polyfill complet et CORRECT pour 'node-fetch' (v2) sur Node.js v14
 // Le SDK Google a besoin de fetch, Headers, Request, et Response
-const fetch = require('node-fetch');
-const { Headers, Request, Response } = require('node-fetch'); // Importer les classes
+const fetch = require("node-fetch");
+const { Headers, Request, Response } = require("node-fetch"); // Importer les classes
 
 global.fetch = fetch;
-global.Headers = Headers;     // Assigner la classe, pas fetch.Headers
-global.Request = Request;     // Assigner la classe, pas fetch.Request
-global.Response = Response;   // Assigner la classe, pas fetch.Response
-
+global.Headers = Headers; // Assigner la classe, pas fetch.Headers
+global.Request = Request; // Assigner la classe, pas fetch.Request
+global.Response = Response; // Assigner la classe, pas fetch.Response
 
 const Program = require("../models/Program");
-const {
-  checkEligibilityForChat,
-  getProgramsListForChat,
-} = require("../utils/chatEligibilityHelpers");
+const { evaluate } = require("../utils/rulesEngine");
 
 // NOUVEAU: Importation et initialisation du SDK Google Gemini
 const { GoogleGenerativeAI } = require("@google/generative-ai");
@@ -697,7 +693,8 @@ function isContactInfoQuery(text = "") {
 const GEMINI_TOOLS = [
   {
     name: "getTamkeenInfo",
-    description: "Récupère les informations générales sur Tamkeen, sa mission et ses services",
+    description:
+      "Récupère les informations générales sur Tamkeen, sa mission et ses services",
     parameters: { type: "OBJECT", properties: {}, required: [] },
   },
   {
@@ -707,7 +704,8 @@ const GEMINI_TOOLS = [
   },
   {
     name: "getProgramsList",
-    description: "Récupère la liste actuelle des programmes de subvention avec leurs dates et statuts",
+    description:
+      "Récupère la liste actuelle des programmes de subvention avec leurs dates et statuts",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -721,7 +719,8 @@ const GEMINI_TOOLS = [
   },
   {
     name: "checkEligibility",
-    description: "Vérifie l'éligibilité d'un utilisateur aux programmes basé sur ses critères - À utiliser SEULEMENT quand toutes les informations sont collectées",
+    description:
+      "Vérifie l'éligibilité d'un utilisateur aux programmes basé sur ses critères - À utiliser SEULEMENT quand toutes les informations sont collectées",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -734,6 +733,10 @@ const GEMINI_TOOLS = [
           type: "STRING",
           description: "Secteur d'activité de l'utilisateur",
         },
+        branche: {
+          type: "STRING",
+          description: "Branche ou sous-secteur de l'activité (si disponible)",
+        },
         region: { type: "STRING", description: "Région de l'utilisateur" },
         statutJuridique: { type: "STRING", description: "Statut juridique" },
         montantInvestissement: {
@@ -742,7 +745,8 @@ const GEMINI_TOOLS = [
         },
         chiffreAffaires: {
           type: "NUMBER",
-          description: "Revenus annuels pour personne physique ou chiffre d'affaires pour entreprise (en MAD)",
+          description:
+            "Revenus annuels pour personne physique ou chiffre d'affaires pour entreprise (en MAD)",
         },
       },
       required: [
@@ -791,7 +795,50 @@ async function getContactInfo() {
 
 async function getProgramsList(activeOnly = true) {
   try {
-    return await getProgramsListForChat(activeOnly);
+    const programs = await Program.findAll({
+      attributes: [
+        "name",
+        "description",
+        "isActive",
+        "DateDebut",
+        "DateFin",
+        "criteres",
+        "link",
+      ],
+      where: activeOnly ? { isActive: true } : undefined,
+      order: [
+        ["isActive", "DESC"],
+        ["DateDebut", "DESC"],
+      ],
+    });
+
+    return programs.map((program) => {
+      const criteres = program.criteres || {};
+      return {
+        nom: program.name,
+        description: program.description,
+        actif: program.isActive,
+        dateDebut: program.DateDebut,
+        dateFin: program.DateFin,
+        link: program.link,
+        criteresResume: {
+          // résumé informatif, dépend des clés présentes côté ruleset
+          // pour compatibilité, on tente d'extraire quelques valeurs usuelles si stockées à plat
+          secteursAcceptes: Array.isArray(criteres.secteurActivite)
+            ? criteres.secteurActivite.join(", ")
+            : undefined,
+          typesApplicants: Array.isArray(criteres.applicantType)
+            ? criteres.applicantType.join(", ")
+            : undefined,
+          montantsInvestissement: Array.isArray(criteres.montantInvestissement)
+            ? criteres.montantInvestissement.join(", ")
+            : undefined,
+          statutsJuridiques: Array.isArray(criteres.statutJuridique)
+            ? criteres.statutJuridique.join(", ")
+            : undefined,
+        },
+      };
+    });
   } catch (error) {
     console.error("Erreur lors de la récupération des programmes:", error);
     return [];
@@ -886,7 +933,7 @@ Exemple de réponse CORRECTE:
 }`;
 
     // NOUVEAU: Appel à Gemini pour la normalisation
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" }); 
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
     const result = await model.generateContent(normalizePrompt);
     const response = await result.response;
     const normalizedText = response.text();
@@ -902,6 +949,11 @@ Exemple de réponse CORRECTE:
 
     // Parser la réponse JSON
     const normalized = JSON.parse(jsonText);
+
+    // Préserver la branche si fournie côté utilisateur et non normalisée par Gemini
+    if (userData && userData.branche && !normalized.branche) {
+      normalized.branche = userData.branche;
+    }
 
     // La logique de validation reste INCHANGÉE
     if (
@@ -930,6 +982,7 @@ Exemple de réponse CORRECTE:
 // Cette fonction reste INCHANGÉE.
 async function checkEligibility({
   secteurActivite,
+  branche,
   typeApplicant,
   region,
   statutJuridique,
@@ -948,6 +1001,7 @@ async function checkEligibility({
     // Normalisation (utilise maintenant la version Gemini)
     const normalizedParams = await normalizeUserData({
       secteurActivite,
+      branche,
       typeApplicant:
         typeApplicant === "personne physique"
           ? "physique"
@@ -964,8 +1018,80 @@ async function checkEligibility({
     console.log("=== PARAMETRES NORMALISES AVEC (GEMINI) ===");
     console.log(normalizedParams);
 
-    const result = await checkEligibilityForChat(normalizedParams);
-    
+    // Construction d'un userProfile compatible rulesEngine (on mappe vers les champs attendus)
+    const toNumber = (v) => {
+      const n = typeof v === "string" ? parseFloat(v) : v;
+      return typeof n === "number" && !isNaN(n) ? n : undefined;
+    };
+
+    const userProfile = {
+      secteur_activite: normalizedParams.secteurActivite,
+      branche: normalizedParams.branche,
+      type_applicant: normalizedParams.typeApplicant,
+      region: normalizedParams.region,
+      statut_juridique: normalizedParams.statutJuridique,
+      montant_investissement:
+        toNumber(normalizedParams.montantInvestissement) ??
+        normalizedParams.montantInvestissement,
+      chiffre_affaires: toNumber(normalizedParams.chiffreAffaires) ?? 0,
+    };
+
+    // Récupérer les programmes actifs et évaluer via rulesEngine
+    const programs = await Program.findAll({
+      attributes: [
+        "id",
+        "name",
+        "description",
+        "DateDebut",
+        "DateFin",
+        "criteres",
+        "link",
+        "isActive",
+      ],
+      where: { isActive: true },
+      order: [["DateDebut", "DESC"]],
+    });
+
+    const eligiblePrograms = [];
+    const rejectionReasons = [];
+
+    for (const program of programs) {
+      const ruleset = program.criteres || {};
+      let ok = false;
+      try {
+        ok = evaluate(ruleset, userProfile);
+      } catch (e) {
+        ok = false; // ruleset mal formé -> non éligible par sécurité
+      }
+      if (ok) {
+        eligiblePrograms.push({
+          id: program.id,
+          nom: program.name,
+          description: program.description,
+          dateDebut: program.DateDebut,
+          dateFin: program.DateFin,
+          link: program.link,
+        });
+      } else {
+        rejectionReasons.push({
+          programme: program.name,
+          raisons: ["Non conforme aux critères du ruleset"],
+        });
+      }
+    }
+
+    const result = {
+      eligible: eligiblePrograms.length > 0,
+      programmes: eligiblePrograms,
+      totalProgrammes: eligiblePrograms.length,
+      totalProgrammesDisponibles: programs.length,
+      raisonsPourRejetes: rejectionReasons,
+      recommandation:
+        eligiblePrograms.length > 0
+          ? "Remplissez notre formulaire complet pour qu'un consultant vous contacte dans 24h et vous accompagne gratuitement dans vos démarches."
+          : "Remplissez quand même notre formulaire - de nouveaux programmes arrivent régulièrement et un consultant pourra vous conseiller d'autres solutions adaptées à votre profil.",
+    };
+
     console.log("=== RESULTAT DETAILLE ===");
     console.log("Éligible:", result.eligible);
     console.log("Programmes trouvés:", result.totalProgrammes);
@@ -973,16 +1099,6 @@ async function checkEligibility({
       "Total programmes disponibles:",
       result.totalProgrammesDisponibles
     );
-
-    if (result.raisonsPourRejetes && result.raisonsPourRejetes.length > 0) {
-      console.log("=== RAISONS DE REJET ===");
-      result.raisonsPourRejetes.forEach((rejet, index) => {
-        console.log(`${index + 1}. Programme: ${rejet.programme}`);
-        rejet.raisons.forEach((raison, i) => {
-          console.log(`   - ${raison}`);
-        });
-      });
-    }
 
     return result;
   } catch (error) {
@@ -1006,7 +1122,9 @@ async function handleFunctionCall(functionName, args) {
       return await getContactInfo();
     case "getProgramsList":
       // Gère le cas où Gemini n'envoie pas 'activeOnly' s'il utilise la valeur par défaut
-      return await getProgramsList(args.activeOnly !== undefined ? args.activeOnly : true);
+      return await getProgramsList(
+        args.activeOnly !== undefined ? args.activeOnly : true
+      );
     case "checkEligibility":
       return await checkEligibility(args);
     default:
@@ -1084,13 +1202,13 @@ async function chatWithAI(req, res) {
       )
       .slice(-15) // Garde les 15 derniers messages
       .map((m) => {
-        let role = "user"; 
+        let role = "user";
         if (m.role === "assistant") {
           role = "model";
         } else if (m.role === "tool" || m.role === "function") {
-           return null; // Sera filtré
+          return null; // Sera filtré
         }
-        
+
         return {
           role: role,
           parts: [{ text: m.content }],
@@ -1110,7 +1228,10 @@ async function chatWithAI(req, res) {
 
     if (functionCalls && functionCalls.length > 0) {
       // Le modèle demande à exécuter une ou plusieurs fonctions
-      console.log("Appel de fonction détecté par Gemini:", functionCalls.map(c => c.name).join(', '));
+      console.log(
+        "Appel de fonction détecté par Gemini:",
+        functionCalls.map((c) => c.name).join(", ")
+      );
 
       const functionResponses = [];
       let functionUsed = ""; // Pour le log de la réponse finale
@@ -1121,7 +1242,10 @@ async function chatWithAI(req, res) {
         const functionArgs = call.args || {};
 
         // Appel de notre fonction locale
-        const functionResult = await handleFunctionCall(functionUsed, functionArgs);
+        const functionResult = await handleFunctionCall(
+          functionUsed,
+          functionArgs
+        );
 
         // Ajout du résultat pour le renvoyer à Gemini
         functionResponses.push({
@@ -1141,7 +1265,6 @@ async function chatWithAI(req, res) {
         response: aiText,
         functionUsed: functionUsed, // On indique la dernière fonction utilisée
       });
-
     } else {
       // NOUVEAU: Aucune fonction appelée, simple réponse textuelle
       const aiText = response1.text();
@@ -1150,10 +1273,11 @@ async function chatWithAI(req, res) {
         functionUsed: null,
       });
     }
-
   } catch (e) {
     console.error("Erreur chatWithAI (Gemini):", e);
-    return res.status(500).json({ message: "Erreur interne du serveur (Gemini)" });
+    return res
+      .status(500)
+      .json({ message: "Erreur interne du serveur (Gemini)" });
   }
 }
 

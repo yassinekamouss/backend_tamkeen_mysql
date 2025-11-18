@@ -1,39 +1,25 @@
-const criteresCheckers = require("./eligibilityCheckers");
+const { buildUserProfile, evaluate } = require("./rulesEngine");
 
+// Evaluate eligibility based on react-querybuilder rulesets stored in Program.criteres
 function getPrograms(programs, formData) {
   const eligiblePrograms = [];
+  const userProfile = buildUserProfile(formData);
 
   for (const program of programs) {
-    const criteres = program.criteres;
-    let isEligible = true;
+    const ruleset = program.criteres; // expected react-querybuilder structure
 
-   
-  for (const critere in criteres) {
-    if (critere === "chiffreAffaire") continue;
-  const valeur = criteres[critere];
-  const checker = criteresCheckers[critere];
-
-  if (checker) {
-    let result;
-    if (critere === "chiffreAffaireParSecteur") {
-      result = checker(valeur, formData, criteres.chiffreAffaire);
-    } else {
-      result = checker(valeur, formData);
-    }
-
-    if (!result) {
-      isEligible = false;
-      break;
-    }
-  }
-}
-
-
-    if (isEligible) {
-      eligiblePrograms.push({
-        name: program.name,
-        link: program.link || "#",
-      });
+    try {
+      const ok = evaluate(ruleset, userProfile);
+      if (ok) {
+        eligiblePrograms.push({
+          name: program.name,
+          link: program.link || "#",
+        });
+      }
+    } catch (e) {
+      // Defensive: if a program has malformed rules, skip it without crashing
+      // Optionally log e.message in a real logger
+      continue;
     }
   }
 
