@@ -132,6 +132,7 @@ async function startServer() {
 
     // 2. Synchronisation (MODIFIÉ)
     await sequelize.sync({ alter: false });
+    // await sequelize.sync({ force: true });
     console.log("✅ Toutes les tables ont été synchronisées.");
 
     require("./scripts/deactivateExpiredPrograms"); // 3. Scripts
