@@ -6,6 +6,8 @@ const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
+// 1. IMPORT DU RATE LIMITER
+const rateLimit = require("express-rate-limit");
 const { sequelize, connectDB } = require("./config/db");
 require("./models/associations");
 require("./models/Admin");
@@ -22,6 +24,12 @@ const cookie = require("cookie");
 const path = require("path");
 const app = express();
 
+
+// 2. CONFIGURATION CRITIQUE POUR CPANEL
+// Indispensable car Node.js est derrière Nginx/Apache sur cPanel.
+// Sans ça, le rate limit voit l'IP du serveur (127.0.0.1) au lieu de celle du visiteur.
+app.set('trust proxy', 1); // <--- AJOUT
+
 // Middlewares
 app.use(
   cors({
@@ -33,6 +41,20 @@ app.use(express.json());
 app.use(cookieParser());
 
 
+// 3. CONFIGURATION ET APPLICATION DU RATE LIMITER
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 300, // J'ai mis 300 requêtes par 15min (plus large pour une app active)
+  message: {
+    error: "Trop de requêtes envoyées depuis cette IP, veuillez réessayer plus tard."
+  },
+  standardHeaders: true, // Retourne l'info dans les headers RateLimit-*
+  legacyHeaders: false, // Désactive les headers X-RateLimit-*
+});
+
+// Appliquer le limiteur à toutes les routes
+app.use(limiter); // <--- AJOUT
+
 
 if (process.env.NODE_ENV === "production") {
   app.use("/uploads", express.static(path.join(__dirname, "../../public_html/uploads")));
@@ -41,8 +63,10 @@ if (process.env.NODE_ENV === "production") {
 }
 
 
+// 4. ROUTE RACINE : REDIRECTION (Plus professionnel que le texte brut)
 app.get("/", (req, res) => {
-  res.send("API is running on port 5000 ...");
+  // Au lieu d'afficher "API is running...", on redirige vers le site
+  res.redirect("https://masubvention.ma"); 
 });
 
 // Import routes
@@ -61,11 +85,13 @@ app.get("/api/health", (req, res) => {
   res.json({ ok: true, uptime: process.uptime() });
 });
 
+// path vers admin dashboard
+const adminPath = process.env.ADMIN_URL_PREFIX || "/api/admin";
 
 // Routes API
 app.use("/api/test", testRoutes);
 app.use("/api/programs", programRoutes);
-app.use("/api/admin", adminRoutes);
+app.use(adminPath, adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/stats", statsRoutes);
@@ -77,9 +103,9 @@ app.get("/debug-env", (req, res) => {
 });
 
 // Supporter aussi les routes admin attendues par le frontend (/api/admin/news)
-app.use("/api/admin/news", newsRoutes);
+app.use(adminPath + "/news", newsRoutes);
 // Admin activity feed
-app.use("/api/admin/activity", activityRoutes);
+app.use(adminPath + "/activity", activityRoutes);
 
 const PORT = process.env.PORT || 5000;
 
