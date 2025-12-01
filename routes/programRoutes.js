@@ -10,6 +10,7 @@ const uploadprogramImage = upload("programs");
 // Public
 router.get("/", programController.getAllPrograms);
 router.get("/hero", programController.getHeroPrograms);
+router.get("/active", programController.getActivePrograms); // Route pour récupérer les programmes actifs
 router.get("/:id", programController.getProgramById);
 
 // Admin protected
@@ -41,10 +42,6 @@ router.patch(
   validate({ params: { id: { required: true, type: "string" } } }),
   programController.toggleProgramActive
 );
-
-module.exports = router;
-
-
 router.put(
   "/:id/hero",
   authAdmin,
@@ -54,4 +51,6 @@ router.put(
   }),
   programController.updateProgramHero
 );
+
+module.exports = router;
 

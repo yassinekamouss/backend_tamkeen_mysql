@@ -288,3 +288,14 @@ exports.getHeroPrograms = asyncHandler(async (req, res) => {
   // Le JSON sera maintenant : [ { "_id": 1, "hero": {...} }, ... ]
   return res.status(200).json(heroPrograms);
 });
+
+// Obtenir les programmes actifs
+exports.getActivePrograms = asyncHandler(async (req, res) => {
+  const activePrograms = await Program.findAll({
+    where: { isActive: true },
+  });
+
+ 
+
+  return res.status(200).json(activePrograms);
+});
