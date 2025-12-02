@@ -5,8 +5,29 @@ const Program = sequelize.define(
   "Program",
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
-    name: { type: DataTypes.STRING(255), allowNull: false },
-    description: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+    name: { 
+     type: DataTypes.JSON,
+      allowNull: false,
+      get() {
+        const raw = this.getDataValue("name");
+        return typeof raw === "string" ? JSON.parse(raw) : raw;
+      },
+      set(value) {
+        // Toujours stocker du JSON valide
+        this.setDataValue("name", typeof value === "string" ? JSON.parse(value) : value);
+      },
+    },
+    description: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      get() {
+        const raw = this.getDataValue("description");
+        return typeof raw === "string" ? JSON.parse(raw) : raw;
+      },
+      set(value) {
+        this.setDataValue("description", typeof value === "string" ? JSON.parse(value) : value);
+      },
+    },
     isActive: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     DateDebut: {
       type: DataTypes.DATE,

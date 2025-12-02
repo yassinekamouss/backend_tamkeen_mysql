@@ -18,7 +18,7 @@ router.post(
   "/",
   authAdmin,
   authorizeRole("Administrateur"),
-  validate({ body: { name: { required: true, type: "string" } } }),
+  validate({ body: { name: { required: true, type: "object" } } }),
   programController.createProgram
 );
 router.put(
