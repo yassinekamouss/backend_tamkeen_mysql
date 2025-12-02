@@ -15,28 +15,95 @@ const News = sequelize.define(
   "News",
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
-    title: { type: DataTypes.STRING(255), allowNull: false },
-    excerpt: { type: DataTypes.STRING(1000), allowNull: false },
-    content: { type: DataTypes.TEXT, allowNull: false },
+
+    // --------------------------
+    // TITLE (JSON)
+    // --------------------------
+    title: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      get() {
+        const raw = this.getDataValue("title");
+        return typeof raw === "string" ? JSON.parse(raw) : raw;
+      },
+      set(value) {
+        // Toujours stocker du JSON valide
+        this.setDataValue("title", typeof value === "string" ? JSON.parse(value) : value);
+      },
+    },
+
+    // --------------------------
+    // EXCERPT (JSON)
+    // --------------------------
+    excerpt: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      get() {
+        const raw = this.getDataValue("excerpt");
+        return typeof raw === "string" ? JSON.parse(raw) : raw;
+      },
+      set(value) {
+        this.setDataValue("excerpt", typeof value === "string" ? JSON.parse(value) : value);
+      },
+    },
+
+    // --------------------------
+    // CONTENT (JSON)
+    // --------------------------
+    content: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      get() {
+        const raw = this.getDataValue("content");
+        return typeof raw === "string" ? JSON.parse(raw) : raw;
+      },
+      set(value) {
+        this.setDataValue("content", typeof value === "string" ? JSON.parse(value) : value);
+      },
+    },
+
+    // --------------------------
+    // IMAGE
+    // --------------------------
     image: { type: DataTypes.STRING(500), allowNull: false, defaultValue: "" },
-    category: { type: DataTypes.STRING(100), allowNull: false },
+
+    // --------------------------
+    // CATEGORY (JSON)
+    // --------------------------
+    category: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      get() {
+        const raw = this.getDataValue("category");
+        return typeof raw === "string" ? JSON.parse(raw) : raw;
+      },
+      set(value) {
+        this.setDataValue("category", typeof value === "string" ? JSON.parse(value) : value);
+      },
+    },
+
     author: { type: DataTypes.STRING(100), allowNull: false },
+
     featured: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
     },
+
     externalUrl: {
       type: DataTypes.STRING(500),
       allowNull: false,
       defaultValue: "",
     },
+
     publishedAt: {
       type: DataTypes.DATE,
       allowNull: false,
       defaultValue: DataTypes.NOW,
     },
+
     slug: { type: DataTypes.STRING(150), allowNull: true, unique: true },
+
     published: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
@@ -55,7 +122,7 @@ const News = sequelize.define(
     hooks: {
       beforeValidate: (news) => {
         if (!news.slug && news.title) {
-          news.slug = slugify(news.title);
+          news.slug = slugify(news.title.fr || news.title.ar || "");
         }
       },
     },

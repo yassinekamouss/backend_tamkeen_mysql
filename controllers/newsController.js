@@ -1,5 +1,5 @@
 const asyncHandler = require("../utils/asyncHandler");
-const { Op, fn, col, where } = require("sequelize");
+const { Op, fn, col, where,json: sequelizeJson } = require("sequelize");
 const News = require("../models/News");
 const { logActivity } = require("../utils/activity");
 const fs = require('fs');
@@ -22,15 +22,22 @@ const buildNewsImageUrl = (filename /*, req */) => {
 exports.getAllNews = asyncHandler(async (req, res) => {
   const { category, featured, limit = 10, page = 1 } = req.query;
 
-  // Construire le filtre Sequelize
   const whereClause = {};
-  if (category && category !== "all") {
-    whereClause.category = String(category);
+
+  // Filtrage multilingue correct
+  if (category && typeof category === "object") {
+    const conditions = [];
+    if (category.fr)
+      conditions.push(where(sequelizeJson("category.fr"), category.fr));
+    if (category.ar)
+      conditions.push(where(sequelizeJson("category.ar"), category.ar));
+
+    if (conditions.length > 0) {
+      whereClause[Op.and] = conditions;
+    }
   }
-  if (featured === "true") {
-    whereClause.featured = true;
-  }
- 
+
+  if (featured === "true") whereClause.featured = true;
 
   const pageNum = parseInt(page) || 1;
   const limitNum = parseInt(limit) || 10;
@@ -60,26 +67,44 @@ exports.getAllNews = asyncHandler(async (req, res) => {
 
 // GET - Obtenir les catégories d'actualités
 exports.getNewsCategories = asyncHandler(async (_req, res) => {
+  // On récupère TOUTES les catégories JSON
   const rows = await News.findAll({
-    attributes: [[fn("DISTINCT", col("category")), "category"]],
+    attributes: ["category"],
     where: { published: { [Op.ne]: false } },
   });
-  const categories = rows.map((r) => r.get("category"));
-  res.json({ success: true, data: categories });
+
+  // On extrait les objets JSON
+  const allCategories = rows.map((r) => r.category);
+
+  // On supprime les doublons via JSON.stringify
+  const uniqueCategories = Array.from(
+    new Map(allCategories.map((cat) => [JSON.stringify(cat), cat])).values()
+  );
+
+  res.json({ success: true, data: uniqueCategories });
 });
+
 
 // GET - Obtenir uniquement les actualités publiées (filtrage + pagination)
 exports.getPublishedNews = asyncHandler(async (req, res) => {
   const { category, featured, limit = 10, page = 1 } = req.query;
 
-  // Construire le filtre Sequelize en forçant published = true
   const whereClause = { published: true };
-  if (category && category !== "all") {
-    whereClause.category = String(category);
+
+  if (category && typeof category === "object") {
+    const conditions = [];
+
+    if (category.fr)
+      conditions.push(where(sequelizeJson("category.fr"), category.fr));
+    if (category.ar)
+      conditions.push(where(sequelizeJson("category.ar"), category.ar));
+
+    if (conditions.length > 0) {
+      whereClause[Op.or] = conditions;
+    }
   }
-  if (featured === "true") {
-    whereClause.featured = true;
-  }
+
+  if (featured === "true") whereClause.featured = true;
 
   const pageNum = parseInt(page) || 1;
   const limitNum = parseInt(limit) || 10;
@@ -104,6 +129,7 @@ exports.getPublishedNews = asyncHandler(async (req, res) => {
     },
   });
 });
+
 
 // GET - Obtenir une actualité par slug ou id numérique
 exports.getNewsBySlugOrId = asyncHandler(async (req, res) => {
@@ -175,19 +201,25 @@ exports.createNews = asyncHandler(async (req, res) => {
     });
   }
 
-  // Création en base de données
+  // Convertir les champs JSON si nécessaire
+  const parsedTitle = typeof title === "string" ? JSON.parse(title) : title;
+  const parsedExcerpt = typeof excerpt === "string" ? JSON.parse(excerpt) : excerpt;
+  const parsedContent = typeof content === "string" ? JSON.parse(content) : content;
+   const parsedCategory = typeof category === "string" ? JSON.parse(category) : category;
+
   const created = await News.create({
-    title,
-    excerpt,
-    content,
-    image: imageFilename, // <-- Stocker uniquement le filename
-    category,
+    title: parsedTitle,
+    excerpt: parsedExcerpt,
+    content: parsedContent,
+    image: imageFilename,
+    category: parsedCategory,
     author,
-    featured: featured === 'true', // Multer met les booléens en chaînes
+    featured: featured === 'true',
     externalUrl: externalUrl || "",
     published: published === 'true',
     publishedAt: publishedAt ? new Date(publishedAt) : new Date(),
   });
+
 
   res.status(201).json({
     success: true,
