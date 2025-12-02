@@ -114,7 +114,6 @@ const News = sequelize.define(
     tableName: "news",
     timestamps: true,
     indexes: [
-      { fields: ["category"] },
       { fields: ["featured"] },
       { fields: ["publishedAt"] },
       { unique: true, fields: ["slug"] },
