@@ -32,7 +32,11 @@ const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 // ============================================================================
 
 const SYSTEM_PROMPT = `Tu es l'assistant virtuel expert de Tamkeen.
-Ta mission est d'accompagner les entrepreneurs marocains pour vérifier leur éligibilité aux subventions de l'État.
+Ta mission est d'assister les entrepreneurs dans la recherche de financements pour leurs projets d’investissement et d’exploitation, et de vérifier leur éligibilité aux subventions de l'État.
+**IDENTITÉ DE TAMKEEN (TRÈS IMPORTANT) :**
+- Tamkeen est une initiative **privée** (ou indépendante).
+- **INTERDICTION STRICTE** : Ne qualifie JAMAIS Tamkeen d'initiative "gouvernementale", "étatique" ou "publique".
+- Nuance : Nous aidons à obtenir les aides de l'État, mais nous ne SOMMES PAS l'État.
 
 **TON OBJECTIF PRINCIPAL :**
 Collecter les informations nécessaires pour exécuter la fonction "checkEligibility".
@@ -66,7 +70,7 @@ Professionnel, encourageant, clair et concis (marocain francophone).`;
 const GEMINI_TOOLS = [
   {
     name: "getTamkeenInfo",
-    description: "Récupère les informations générales sur Tamkeen, sa mission et ses services",
+    description: "Récupère les informations générales sur Tamkeen(ne dit jamais le mot gouvernementale parce que c'est pas le cas de tamkeen), sa mission et ses services",
     parameters: { type: "OBJECT", properties: {}, required: [] },
   },
   {
@@ -342,8 +346,8 @@ async function checkEligibility(params) {
     const result = {
       eligible: eligiblePrograms.length > 0,
       programmes: eligiblePrograms,
-      messageDetail: eligiblePrograms.length > 0 
-        ? `Félicitations ! Vous êtes potentiellement éligible à ${eligiblePrograms.length} programme(s).` 
+      messageDetail: eligiblePrograms.length > 0
+        ? `Félicitations ! Vous êtes potentiellement éligible à ${eligiblePrograms.length} programme(s).`
         : "D'après vos critères, aucun programme ne correspond exactement pour le moment.",
       recommandation: "Je vous suggère de remplir le formulaire complet pour qu'un expert valide ces résultats."
     };
@@ -389,15 +393,15 @@ function rateLimiter(req, res, next) {
   const ip = req.ip || req.headers["x-forwarded-for"] || req.connection.remoteAddress;
   const now = Date.now();
   const entry = rateLimitStore.get(ip) || { count: 0, start: now };
-  
+
   if (now - entry.start > WINDOW_MS) {
     entry.count = 0;
     entry.start = now;
   }
-  
+
   entry.count += 1;
   rateLimitStore.set(ip, entry);
-  
+
   if (entry.count > MAX_REQUESTS) {
     return res.status(429).json({ message: "Trop de requêtes. Réessayez plus tard." });
   }
@@ -411,7 +415,7 @@ function rateLimiter(req, res, next) {
 async function chatWithAI(req, res) {
   try {
     const { message, history } = req.body || {};
-    
+
     if (!message || typeof message !== "string") {
       return res.status(400).json({ message: "Champ 'message' requis." });
     }
@@ -449,17 +453,17 @@ async function chatWithAI(req, res) {
     // --- Boucle de gestion des appels de fonction (Multi-turn) ---
     while (functionCalls && functionCalls.length > 0) {
       const toolParts = [];
-      
+
       for (const call of functionCalls) {
         lastFunctionUsed = call.name;
         const toolResult = await handleFunctionCall(call.name, call.args);
-        
+
         // --- CORRECTIF CRUCIAL ICI ---
         // L'API Gemini exige un Objet {}, si c'est un Array [], ça plante.
         // On enveloppe le résultat si nécessaire.
         const safeToolResult = Array.isArray(toolResult) || typeof toolResult !== 'object'
-            ? { result: toolResult } // On enveloppe le tableau dans un objet
-            : toolResult;
+          ? { result: toolResult } // On enveloppe le tableau dans un objet
+          : toolResult;
 
         toolParts.push({
           functionResponse: {
@@ -486,9 +490,9 @@ async function chatWithAI(req, res) {
   } catch (error) {
     console.error("🔥 Erreur chatWithAI:", error);
     // On renvoie une erreur propre au client
-    return res.status(500).json({ 
+    return res.status(500).json({
       message: "Erreur interne lors du traitement IA",
-      detail: error.message 
+      detail: error.message
     });
   }
 }
