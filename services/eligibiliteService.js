@@ -130,7 +130,7 @@ async function creerTestElegibilite(personne, data, eligiblePrograms) {
         undefined,
     },
     montantInvestissement: data.montantInvestissement,
-    programmesEligibles: eligiblePrograms.map((p) => p.name),
+    programmesEligibles: eligiblePrograms.map((p) => p.name.fr),
   });
 }
 
