@@ -31,6 +31,7 @@ const TestElegibilite = sequelize.define(
       },
     },
     montantInvestissement: { type: DataTypes.STRING(100), allowNull: false },
+    numberOfEmployees: { type: DataTypes.STRING(100), allowNull: true },
     programmesEligibles: {
       type: DataTypes.JSON,
       allowNull: false,

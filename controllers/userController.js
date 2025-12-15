@@ -6,6 +6,7 @@ const api = require("../utils/apiResponse");
 const Admin = require("../models/Admin");
 const ExcelJS = require("exceljs");
 const { logActivity } = require("../utils/activity");
+const sendEmail = require("../utils/email");
 
 // Obtenir toutes les personnes
 exports.getAllUsers = asyncHandler(async (req, res) => {
@@ -356,6 +357,57 @@ exports.updateUser = asyncHandler(async (req, res) => {
       }
     } catch (e) {
       console.warn("Activity log failed (user_updated):", e?.message || e);
+    }
+
+    // Notifier l'admin consultant par email si un utilisateur lui est attribué
+    if (admin && previous && previous.consultantAssocieId !== consultantAssocieId && admin.role === "Consultant") {
+      try {
+        const emailSubject = "Nouvel utilisateur attribué";
+        const emailContent = `
+          <div style="background:#f5f5f5;padding:40px 0;font-family:'Segoe UI',Arial,sans-serif;">
+            <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;
+                        padding:40px;box-shadow:0 4px 20px rgba(0,0,0,0.06);
+                        color:#2d3748;line-height:1.7;font-size:15px;">
+              
+              <div style="text-align:center;margin-bottom:30px;">
+                <h2 style="color:#2f855a;margin:0;font-size:26px;font-weight:600;">
+                  ✅ Nouvel utilisateur attribué
+                </h2>
+                <div style="width:60px;height:3px;background:#2f855a;margin:16px auto;border-radius:2px;"></div>
+              </div>
+
+              <p>Bonjour ${admin.username},</p>
+
+              <p>Un nouvel utilisateur vous a été attribué :</p>
+              <div style="background:#fafafa;border-radius:8px;padding:18px;margin:16px 0;border:1px solid #e5e7eb;">
+                <ul style="padding-left:18px;margin:0;list-style-type:none;">
+                  <li style="margin-bottom:6px;"><strong>Nom :</strong> ${updated.nom || "N/A"}</li>
+                  <li style="margin-bottom:6px;"><strong>Prénom :</strong> ${updated.prenom || "N/A"}</li>
+                  <li style="margin-bottom:6px;"><strong>Email :</strong> ${updated.email || "N/A"}</li>
+                  <li style="margin-bottom:6px;"><strong>Nom de l'entreprise :</strong> ${updated.nomEntreprise || "N/A"}</li>
+                </ul>
+              </div>
+
+              <p style="margin-top:18px;">Merci de prendre contact avec cet utilisateur pour les prochaines étapes.</p>
+
+              <p style="margin-top:24px;">Bien cordialement,</p>
+
+              <div style="border-top:1px solid #e2e8f0;margin-top:32px;padding-top:24px;text-align:center;">
+                <img src="${process.env.FRONTEND_ORIGIN}/tamkeen.png" alt="Tamkeen Center"
+                     width="120" style="display:block;margin:0 auto 14px;" />
+                <p style="font-weight:600;font-size:16px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen</p>
+                <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">Centre d'accompagnement & développement</p>
+              </div>
+
+            </div>
+          </div>
+        `;
+
+        await sendEmail(admin.email, emailSubject, emailContent);
+        console.log(`Email envoyé à l'admin consultant (${admin.email})`);
+      } catch (emailError) {
+        console.error("Erreur lors de l'envoi de l'email à l'admin consultant :", emailError);
+      }
     }
 
    res.status(200).json({

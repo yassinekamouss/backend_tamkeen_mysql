@@ -8,6 +8,7 @@ const { verifierElegibilite } = require("../services/eligibiliteService");
 exports.verifierElegibilite = asyncHandler(async (req, res) => {
   try {
     const data = req.body;
+    console.log("Données reçues pour vérification d'éligibilité :", data);
 
     // Validation du type de demandeur
     if (!["physique", "morale"].includes(data.applicantType)) {
