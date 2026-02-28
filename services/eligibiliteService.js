@@ -48,8 +48,7 @@ async function gererPersonneExistante(personne, data) {
         : "nom de l'entreprise";
 
     throw new Error(
-      `Cet email est déjà utilisé par une autre ${
-        data.applicantType === "physique" ? "personne physique" : "entreprise"
+      `Cet email est déjà utilisé par une autre ${data.applicantType === "physique" ? "personne physique" : "entreprise"
       } avec des informations différentes (${champDiff}).`
     );
   }
@@ -175,11 +174,10 @@ async function loggerActivite(req, created, personne, eligiblePrograms) {
     await logActivity(req, {
       type: "test_submitted",
       title: "Nouveau test d'éligibilité",
-      message: `${applicantName || "Utilisateur"} • ${created.region} • ${
-        eligiblePrograms.length
-          ? `${eligiblePrograms.length} programme(s) éligible(s)`
-          : "Aucun programme éligible"
-      }`,
+      message: `${applicantName || "Utilisateur"} • ${created.region} • ${eligiblePrograms.length
+        ? `${eligiblePrograms.length} programme(s) éligible(s)`
+        : "Aucun programme éligible"
+        }`,
       entity: { kind: "test", id: String(created.id) },
       meta: {
         region: created.region,
@@ -201,9 +199,8 @@ async function loggerActivite(req, created, personne, eligiblePrograms) {
 // Générer le bloc nom pour l'email
 function genererBlocNom(personne) {
   if (personne.applicantType === "morale") {
-    return `<li><strong>Nom de l'entreprise :</strong> ${
-      personne.nomEntreprise || "—"
-    }</li>`;
+    return `<li><strong>Nom de l'entreprise :</strong> ${personne.nomEntreprise || "—"
+      }</li>`;
   } else {
     return `
       <li><strong>Nom :</strong> ${personne.nom || "—"}</li>
@@ -261,34 +258,26 @@ function genererEmailEligible(personne, data, created) {
       <div style="background:#fafafa;border-radius:8px;padding:18px;margin:16px 0;border:1px solid #e5e7eb;">
         <ul style="padding-left:18px;margin:0;list-style-type:none;">
           ${blocNom}
-          <li style="margin-bottom:6px;"><strong>Téléphone :</strong> ${
-            data.telephone || personne.telephones?.[0] || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Email :</strong> ${
-            personne.email || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Ville :</strong> ${
-            created.region || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Statut Juridique :</strong> ${
-            created.statutJuridique || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${
-            created.secteurTravail || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${
-            created.branche || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${
-            created.anneeCreation || "—"
-          }</li>
+          <li style="margin-bottom:6px;"><strong>Téléphone :</strong> ${data.telephone || personne.telephones?.[0] || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Email :</strong> ${personne.email || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Ville :</strong> ${created.region || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Statut Juridique :</strong> ${created.statutJuridique || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${created.secteurTravail || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${created.branche || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${created.anneeCreation || "—"
+    }</li>
           <li style="margin-bottom:6px;"><strong>Chiffres d'affaires :</strong><br>${chiffresAffairesTxt.replace(
-            /\n/g,
-            "<br>"
-          )}</li>
-          <li><strong>Montant d'investissement :</strong> ${
-            created.montantInvestissement || "—"
-          }</li>
+      /\n/g,
+      "<br>"
+    )}</li>
+          <li><strong>Montant d'investissement :</strong> ${created.montantInvestissement || "—"
+    }</li>
         </ul>
       </div>
 
@@ -306,9 +295,8 @@ function genererEmailEligible(personne, data, created) {
       <p style="margin-top:24px;">Bien cordialement,</p>
 
       <div style="border-top:1px solid #e2e8f0;margin-top:32px;padding-top:24px;text-align:center;">
-        <img src="${
-          process.env.FRONTEND_ORIGIN
-        }/tamkeen.png" alt="Tamkeen Center"
+        <img src="${process.env.FRONTEND_ORIGIN
+    }/tamkeen.png" alt="Tamkeen Center"
              width="120" style="display:block;margin:0 auto 14px;" />
         <p style="font-weight:600;font-size:16px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen</p>
         <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">Centre d'accompagnement & développement</p>
@@ -358,34 +346,26 @@ function genererEmailNonEligible(personne, data, created) {
       <div style="background:#fafafa;border-radius:8px;padding:18px;margin:16px 0;border:1px solid #e5e7eb;">
         <ul style="padding-left:18px;margin:0;list-style-type:none;">
           ${blocNom}
-          <li style="margin-bottom:6px;"><strong>Téléphone :</strong> ${
-            data.telephone || personne.telephones?.[0] || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Email :</strong> ${
-            personne.email || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Ville :</strong> ${
-            created.region || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Statut Juridique :</strong> ${
-            created.statutJuridique || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${
-            created.secteurTravail || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${
-            created.branche || "—"
-          }</li>
-          <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${
-            created.anneeCreation || "—"
-          }</li>
+          <li style="margin-bottom:6px;"><strong>Téléphone :</strong> ${data.telephone || personne.telephones?.[0] || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Email :</strong> ${personne.email || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Ville :</strong> ${created.region || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Statut Juridique :</strong> ${created.statutJuridique || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${created.secteurTravail || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${created.branche || "—"
+    }</li>
+          <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${created.anneeCreation || "—"
+    }</li>
           <li style="margin-bottom:6px;"><strong>Chiffres d'affaires :</strong><br>${chiffresAffairesTxt.replace(
-            /\n/g,
-            "<br>"
-          )}</li>
-          <li><strong>Montant d'investissement :</strong> ${
-            created.montantInvestissement || "—"
-          }</li>
+      /\n/g,
+      "<br>"
+    )}</li>
+          <li><strong>Montant d'investissement :</strong> ${created.montantInvestissement || "—"
+    }</li>
         </ul>
       </div>
 
@@ -398,9 +378,8 @@ function genererEmailNonEligible(personne, data, created) {
       <p style="margin-top:24px;">Bien cordialement,</p>
 
       <div style="border-top:1px solid #e2e8f0;margin-top:32px;padding-top:24px;text-align:center;">
-        <img src="${
-          process.env.FRONTEND_ORIGIN
-        }/tamkeen.png" alt="Tamkeen Center"
+        <img src="${process.env.FRONTEND_ORIGIN
+    }/tamkeen.png" alt="Tamkeen Center"
              width="120" style="display:block;margin:0 auto 14px;" />
         <p style="font-weight:600;font-size:16px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen</p>
         <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">Centre d'accompagnement & développement</p>
@@ -489,4 +468,5 @@ async function verifierElegibilite(req, data) {
 
 module.exports = {
   verifierElegibilite,
+  parseTelephones,
 };

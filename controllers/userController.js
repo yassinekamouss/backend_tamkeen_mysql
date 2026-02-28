@@ -7,6 +7,8 @@ const Admin = require("../models/Admin");
 const ExcelJS = require("exceljs");
 const { logActivity } = require("../utils/activity");
 const sendEmail = require("../utils/email");
+const { parseTelephones } = require("../services/eligibiliteService");
+
 
 // Obtenir toutes les personnes
 exports.getAllUsers = asyncHandler(async (req, res) => {
@@ -133,9 +135,10 @@ exports.exportUsers = asyncHandler(async (req, res) => {
           ? test.programmesEligibles.join(", ")
           : "N/A",
         type: personne.applicantType || "N/A",
-        telephone: Array.isArray(personne.telephones)
-          ? personne.telephones.join(", ") || "N/A"
-          : "N/A",
+        telephone: (() => {
+          const phones = parseTelephones(personne.telephones);
+          return phones.length > 0 ? phones.join(", ") : "N/A";
+        })(),
         zone: test.region || "N/A",
         statut_juridique: test.statutJuridique || "N/A",
         secteur_activite: test.secteurTravail || "N/A",
@@ -319,9 +322,10 @@ exports.updateUser = asyncHandler(async (req, res) => {
           prenom: updated.prenom,
           nomEntreprise: updated.nomEntreprise,
           email: updated.email,
-          telephone: Array.isArray(updated.telephones)
-            ? updated.telephones[0]
-            : undefined,
+          telephone: (() => {
+            const phones = parseTelephones(updated.telephones);
+            return phones[0];
+          })(),
           createdAt: updated.createdAt,
         });
       }
