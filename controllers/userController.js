@@ -14,7 +14,7 @@ exports.getAllUsers = asyncHandler(async (req, res) => {
     include: [
       { model: Admin, as: "consultantAssocie", attributes: ["id", "username"] },
     ],
-      order: [["createdAt", "DESC"]],
+    order: [["createdAt", "DESC"]],
   });
   const data = personnes.map((p) => {
     const plain = p.get ? p.get({ plain: true }) : p;
@@ -37,7 +37,7 @@ exports.exportUsers = asyncHandler(async (req, res) => {
     if (applicantType && applicantType !== "all") {
       filter.applicantType = applicantType;
     }
-      if (adminId) {
+    if (adminId) {
       filter.consultantAssocieId = adminId;
     }
 
@@ -94,6 +94,7 @@ exports.exportUsers = asyncHandler(async (req, res) => {
       { header: "secteur_activite", key: "secteur_activite", width: 30 },
       { header: "annee_creation", key: "annee_creation", width: 15 },
       { header: "montant_investissement", key: "montant_investissement", width: 25 },
+      { header: "veux être contacté", key: "wannaBeContacted", width: 25 },
       { header: "chiffre_affaires_max", key: "chiffre_affaires_max", width: 25 },
       // { header: "est_eligible", key: "est_eligible", width: 15 },
       { header: "date_du_test", key: "date_du_test", width: 20 },
@@ -139,12 +140,13 @@ exports.exportUsers = asyncHandler(async (req, res) => {
         statut_juridique: test.statutJuridique || "N/A",
         secteur_activite: test.secteurTravail || "N/A",
         annee_creation: test.anneeCreation || "N/A",
-         chiffre_affaires_max: test.chiffreAffaires
+        chiffre_affaires_max: test.chiffreAffaires
           ? formatChiffreAffaires(test.chiffreAffaires)
           : "N/A",
 
         // Nouveau champ ajouté
         montant_investissement: test.montantInvestissement || "N/A",
+        wannaBeContacted: test.wannaBeContacted ? "OUI" : "NON",
 
         // est_eligible: test.programmesEligibles?.length > 0 ? 1 : 0,
         date_du_test: test.createdAt
@@ -202,7 +204,7 @@ exports.exportUsers = asyncHandler(async (req, res) => {
       // Calcul du maximum
       const max = Math.max(...valeurs);
 
-  
+
       return max.toString();
     }
 
@@ -308,9 +310,9 @@ exports.updateUser = asyncHandler(async (req, res) => {
           etat: updated.etat,
           consultantAssocie: updated.consultantAssocie
             ? {
-                _id: String(updated.consultantAssocie.id),
-                username: updated.consultantAssocie.username,
-              }
+              _id: String(updated.consultantAssocie.id),
+              username: updated.consultantAssocie.username,
+            }
             : null,
           applicantType: updated.applicantType,
           nom: updated.nom,
@@ -338,18 +340,17 @@ exports.updateUser = asyncHandler(async (req, res) => {
         await logActivity(req, {
           type: "user_updated",
           title: "Utilisateur mis à jour",
-          message: `${name || "Utilisateur"} • état: ${previous.etat} → ${
-            updated.etat
-          }`,
+          message: `${name || "Utilisateur"} • état: ${previous.etat} → ${updated.etat
+            }`,
           entity: { kind: "user", id: String(updated.id) },
           meta: {
             from: previous.etat,
             to: updated.etat,
             consultantAssocie: updated.consultantAssocie
               ? {
-                  _id: String(updated.consultantAssocie.id),
-                  username: updated.consultantAssocie.username,
-                }
+                _id: String(updated.consultantAssocie.id),
+                username: updated.consultantAssocie.username,
+              }
               : null,
           },
           actor: req.admin || null,
@@ -410,13 +411,13 @@ exports.updateUser = asyncHandler(async (req, res) => {
       }
     }
 
-   res.status(200).json({
-  ...updated.toJSON(),
-  _id: updated.id,
-  consultantAssocie: updated.consultantAssocie
-    ? { ...updated.consultantAssocie.toJSON(), _id: updated.consultantAssocie.id }
-    : null,
-});
+    res.status(200).json({
+      ...updated.toJSON(),
+      _id: updated.id,
+      consultantAssocie: updated.consultantAssocie
+        ? { ...updated.consultantAssocie.toJSON(), _id: updated.consultantAssocie.id }
+        : null,
+    });
 
   } catch (error) {
     console.error(error);

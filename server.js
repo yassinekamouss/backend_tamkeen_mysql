@@ -65,9 +65,12 @@ if (process.env.NODE_ENV === "production") {
 
 // 4. ROUTE RACINE : REDIRECTION (Plus professionnel que le texte brut)
 app.get("/", (req, res) => {
-  // Au lieu d'afficher "API is running...", on redirige vers le site
-  res.redirect("https://masubvention.ma"); 
-});
+  if (process.env.NODE_ENV === "production") {
+    return res.redirect("https://masubvention.ma");
+  }
+
+  res.json({ message: "API locale en cours d'exécution 🚀" });
+});;
 
 // Import routes
 const testRoutes = require("./routes/testRoutes");
