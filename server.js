@@ -7,7 +7,7 @@ const http = require("http");
 const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
 // 1. IMPORT DU RATE LIMITER
-const rateLimit = require("express-rate-limit");
+// const rateLimit = require("express-rate-limit");
 const { sequelize, connectDB } = require("./config/db");
 require("./models/associations");
 require("./models/Admin");
@@ -42,18 +42,18 @@ app.use(cookieParser());
 
 
 // 3. CONFIGURATION ET APPLICATION DU RATE LIMITER
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // J'ai mis 300 requêtes par 15min (plus large pour une app active)
-  message: {
-    error: "Trop de requêtes envoyées depuis cette IP, veuillez réessayer plus tard."
-  },
-  standardHeaders: true, // Retourne l'info dans les headers RateLimit-*
-  legacyHeaders: false, // Désactive les headers X-RateLimit-*
-});
+// const limiter = rateLimit({
+//   windowMs: 15 * 60 * 1000, // 15 minutes
+//   max: 300, // J'ai mis 300 requêtes par 15min (plus large pour une app active)
+//   message: {
+//     error: "Trop de requêtes envoyées depuis cette IP, veuillez réessayer plus tard."
+//   },
+//   standardHeaders: true, // Retourne l'info dans les headers RateLimit-*
+//   legacyHeaders: false, // Désactive les headers X-RateLimit-*
+// });
 
-// Appliquer le limiteur à toutes les routes
-app.use(limiter); // <--- AJOUT
+// // Appliquer le limiteur à toutes les routes
+// app.use(limiter); // <--- AJOUT
 
 
 if (process.env.NODE_ENV === "production") {
@@ -77,7 +77,6 @@ const testRoutes = require("./routes/testRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const programRoutes = require("./routes/programRoutes");
 const userRoutes = require("./routes/userRoutes");
-const chatRoutes = require("./routes/chatRoutes");
 const statsRoutes = require("./routes/statsRoutes");
 const newsRoutes = require("./routes/newsRoutes");
 const activityRoutes = require("./routes/activityRoutes");
@@ -96,7 +95,6 @@ app.use("/api/test", testRoutes);
 app.use("/api/programs", programRoutes);
 app.use(adminPath, adminRoutes);
 app.use("/api/users", userRoutes);
-app.use("/api/chat", chatRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/news", newsRoutes);
 app.use("/api/partenaires", partenairesRoutes);
