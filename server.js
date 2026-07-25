@@ -17,6 +17,7 @@ require("./models/TestElegibilite");
 require("./models/News");
 require("./models/Activity");
 require("./models/Partenaires");
+require("./models/AgentConversation");
 const Admin = require("./models/Admin");
 const cookieParser = require("cookie-parser");
 const cookie = require("cookie");

@@ -34,6 +34,10 @@ router.patch(
   testController.updateContactPreference
 );
 
-// Récupérer les numéros de téléphone existants par email (public)
-router.get("/eligibilite/phones", getPhonesByEmail);
+const agentController = require("../controllers/agentController");
+
+// Agent IA Consultant (Conseils de remédiation)
+router.post("/eligibilite/agent", agentController.consultAgent);
+
 module.exports = router;
+
