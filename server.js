@@ -73,7 +73,9 @@ app.get("/", (req, res) => {
   res.json({ message: "API locale en cours d'exécution 🚀" });
 });;
 
-// Import routes
+// Import middlewares & routes
+const botMetaMiddleware = require("./middlewares/botMetaMiddleware");
+const sitemapRoutes = require("./routes/sitemapRoutes");
 const testRoutes = require("./routes/testRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const programRoutes = require("./routes/programRoutes");
@@ -82,6 +84,13 @@ const statsRoutes = require("./routes/statsRoutes");
 const newsRoutes = require("./routes/newsRoutes");
 const activityRoutes = require("./routes/activityRoutes");
 const partenairesRoutes = require("./routes/partenairesRoutes");
+
+// 5. BOT META MIDDLEWARE FOR SOCIAL PREVIEWS
+app.use(botMetaMiddleware);
+
+// 6. SITEMAP ENDPOINTS
+app.use("/sitemap.xml", sitemapRoutes);
+app.use("/api/sitemap.xml", sitemapRoutes);
 
 // Health check
 app.get("/api/health", (req, res) => {
