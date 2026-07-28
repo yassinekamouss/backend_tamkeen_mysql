@@ -12,9 +12,19 @@ const BASE_UPLOAD_PATH =
     ? path.join(__dirname, "../../public_html/uploads/programs")
     : path.join(__dirname, "../uploads/programs");
 
+const PROGRAM_ALLOWED_FIELDS = [
+  "name", "description", "isActive", "DateDebut", "DateFin", "link", "criteres",
+];
+
+function pickAllowed(body) {
+  return Object.keys(body)
+    .filter((k) => PROGRAM_ALLOWED_FIELDS.includes(k))
+    .reduce((obj, k) => { obj[k] = body[k]; return obj; }, {});
+}
+
 // Créer un programme
 exports.createProgram = asyncHandler(async (req, res) => {
-  const savedProgram = await Program.create(req.body);
+  const savedProgram = await Program.create(pickAllowed(req.body));
   // Log activity
   try {
     await logActivity(req, {
@@ -54,7 +64,7 @@ exports.getProgramById = asyncHandler(async (req, res) => {
 // Mettre à jour un programme
 exports.updateProgram = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  await Program.update(req.body, { where: { id } });
+  await Program.update(pickAllowed(req.body), { where: { id } });
   const updatedProgram = await Program.findByPk(id);
   if (!updatedProgram) {
     return api.error(res, "Programme non trouvé", 404);

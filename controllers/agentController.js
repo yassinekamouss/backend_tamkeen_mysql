@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
 const { generateRemediationAdvice } = require("../services/agentService");
@@ -12,7 +13,7 @@ exports.consultAgent = asyncHandler(async (req, res) => {
     return api.error(res, "Profil utilisateur requis.", 400);
   }
 
-  const effectiveSessionId = sessionId || `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const effectiveSessionId = sessionId || `sess_${crypto.randomUUID().slice(0, 8)}`;
 
   // 1. Check rate limit per sessionId
   let turnCount = 1;

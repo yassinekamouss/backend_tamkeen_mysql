@@ -3,11 +3,11 @@ dotenv.config();
 
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
 const http = require("http");
 const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
-// 1. IMPORT DU RATE LIMITER
-// const rateLimit = require("express-rate-limit");
 const { sequelize, connectDB } = require("./config/db");
 require("./models/associations");
 require("./models/Admin");
@@ -26,35 +26,47 @@ const path = require("path");
 const app = express();
 
 
-// 2. CONFIGURATION CRITIQUE POUR CPANEL
-// Indispensable car Node.js est derrière Nginx/Apache sur cPanel.
-// Sans ça, le rate limit voit l'IP du serveur (127.0.0.1) au lieu de celle du visiteur.
-app.set('trust proxy', 1); // <--- AJOUT
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
 
-// Middlewares
+const allowedOrigins = process.env.FRONTEND_ORIGIN
+  ? process.env.FRONTEND_ORIGIN.split(",").map((s) => s.trim())
+  : ["https://www.masubvention.ma"];
+
+// app.use(helmet());
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_ORIGIN || "https://www.masubvention.ma" || "http://localhost:5173",
+    origin: allowedOrigins,
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
 
 
-// 3. CONFIGURATION ET APPLICATION DU RATE LIMITER
-// const limiter = rateLimit({
-//   windowMs: 15 * 60 * 1000, // 15 minutes
-//   max: 300, // J'ai mis 300 requêtes par 15min (plus large pour une app active)
-//   message: {
-//     error: "Trop de requêtes envoyées depuis cette IP, veuillez réessayer plus tard."
-//   },
-//   standardHeaders: true, // Retourne l'info dans les headers RateLimit-*
-//   legacyHeaders: false, // Désactive les headers X-RateLimit-*
-// });
+const generalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  message: {
+    error: "Trop de requêtes envoyées depuis cette IP, veuillez réessayer plus tard.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
-// // Appliquer le limiteur à toutes les routes
-// app.use(limiter); // <--- AJOUT
+app.use(generalLimiter);
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: {
+    error: "Trop de tentatives de connexion, veuillez réessayer plus tard.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 
 if (process.env.NODE_ENV === "production") {
@@ -103,15 +115,12 @@ const adminPath = process.env.ADMIN_URL_PREFIX || "/api/admin";
 // Routes API
 app.use("/api/test", testRoutes);
 app.use("/api/programs", programRoutes);
+app.use(adminPath + "/login", authLimiter);
 app.use(adminPath, adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/news", newsRoutes);
 app.use("/api/partenaires", partenairesRoutes);
-
-app.get("/debug-env", (req, res) => {
-  res.json({ NODE_ENV: process.env.NODE_ENV });
-});
 
 // Supporter aussi les routes admin attendues par le frontend (/api/admin/news)
 app.use(adminPath + "/news", newsRoutes);
@@ -124,8 +133,7 @@ const PORT = process.env.PORT || 5000;
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin:
-      process.env.FRONTEND_ORIGIN && process.env.FRONTEND_ORIGIN.split(","),
+    origin: allowedOrigins,
     credentials: true,
   },
   transports: ["websocket", "polling"],

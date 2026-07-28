@@ -201,11 +201,15 @@ exports.createNews = asyncHandler(async (req, res) => {
     });
   }
 
-  // Convertir les champs JSON si nécessaire
-  const parsedTitle = typeof title === "string" ? JSON.parse(title) : title;
-  const parsedExcerpt = typeof excerpt === "string" ? JSON.parse(excerpt) : excerpt;
-  const parsedContent = typeof content === "string" ? JSON.parse(content) : content;
-   const parsedCategory = typeof category === "string" ? JSON.parse(category) : category;
+  function safeJsonParse(val, fallback) {
+    if (typeof val !== "string") return val;
+    try { return JSON.parse(val); } catch { return fallback; }
+  }
+
+  const parsedTitle = safeJsonParse(title, title);
+  const parsedExcerpt = safeJsonParse(excerpt, excerpt);
+  const parsedContent = safeJsonParse(content, content);
+  const parsedCategory = safeJsonParse(category, category);
 
   const created = await News.create({
     title: parsedTitle,

@@ -21,3 +21,8 @@ build/
 test-api.http
 
 uploads/
+
+
+.agents/   
+.claude/
+skills-lock.json
