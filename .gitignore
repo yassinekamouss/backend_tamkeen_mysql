@@ -19,6 +19,8 @@ build/
 
 
 test-api.http
+docker-compose.yml
+
 
 uploads/
 
