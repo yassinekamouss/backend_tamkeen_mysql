@@ -1,0 +1,11 @@
+const express = require("express");
+const router = express.Router();
+const clientAuthController = require("../controllers/clientAuthController");
+const authClient = require("../middlewares/authClient");
+
+router.post("/setup-password", clientAuthController.setupPassword);
+router.post("/login", clientAuthController.login);
+router.get("/me", authClient, clientAuthController.getMe);
+router.post("/logout", clientAuthController.logout);
+
+module.exports = router;

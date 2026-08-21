@@ -96,6 +96,7 @@ const statsRoutes = require("./routes/statsRoutes");
 const newsRoutes = require("./routes/newsRoutes");
 const activityRoutes = require("./routes/activityRoutes");
 const partenairesRoutes = require("./routes/partenairesRoutes");
+const clientAuthRoutes = require("./routes/clientAuthRoutes");
 
 // 5. BOT META MIDDLEWARE FOR SOCIAL PREVIEWS
 app.use(botMetaMiddleware);
@@ -121,6 +122,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/news", newsRoutes);
 app.use("/api/partenaires", partenairesRoutes);
+app.use("/api/client-auth", clientAuthRoutes);
 
 // Supporter aussi les routes admin attendues par le frontend (/api/admin/news)
 app.use(adminPath + "/news", newsRoutes);

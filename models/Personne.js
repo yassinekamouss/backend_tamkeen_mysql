@@ -21,6 +21,8 @@ const Personne = sequelize.define(
       allowNull: false,
       defaultValue: "En attente",
     },
+    password: { type: DataTypes.STRING(255), allowNull: true },
+    registrationToken: { type: DataTypes.STRING(255), allowNull: true },
     consultantAssocieId: { type: DataTypes.INTEGER, allowNull: true },
   },
   { tableName: "personnes", timestamps: true }

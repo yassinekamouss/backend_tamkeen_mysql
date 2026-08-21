@@ -288,6 +288,12 @@ function genererEmailEligible(personne, data, created) {
         <li>répondre à vos questions.</li>
       </ul>
 
+      <div style="background:#e6fffa;border:1px solid #38b2ac;border-radius:8px;padding:24px;margin:30px 0;text-align:center;">
+        <h3 style="color:#2c7a7b;margin-top:0;font-size:18px;">Créer votre Espace Client</h3>
+        <p style="color:#285e61;margin-bottom:20px;">Afin de suivre l'avancement de votre dossier, veuillez finaliser la création de votre compte client en cliquant sur le bouton ci-dessous :</p>
+        <a href="${process.env.FRONTEND_ORIGIN}/setup-password?token=${personne.registrationToken}" style="background:#319795;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:bold;display:inline-block;">Créer mon compte</a>
+      </div>
+
       <p>En attendant, préparez les documents relatifs à votre projet/entreprise afin de faciliter la suite du processus.</p>
 
       <p>Nous restons à votre disposition pour tout complément d'information.</p>
@@ -451,6 +457,12 @@ async function verifierElegibilite(req, data) {
 
   // Logger l'activité unifiée
   await loggerActivite(req, created, personne, eligibleProgramNamesAndLinks);
+
+  if (eligibleProgramNamesAndLinks.length > 0) {
+    const crypto = require("crypto");
+    personne.registrationToken = crypto.randomBytes(32).toString("hex");
+    await personne.save();
+  }
 
   // Envoyer l'email de résultat
   await envoyerEmailResultat(
