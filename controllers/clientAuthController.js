@@ -46,7 +46,9 @@ exports.setupPassword = asyncHandler(async (req, res) => {
       nom: personne.nom,
       prenom: personne.prenom,
       nomEntreprise: personne.nomEntreprise,
-      etat: personne.etat
+      etat: personne.etat,
+      age: personne.age,
+      sexe: personne.sexe
     }
   });
 });
@@ -92,7 +94,9 @@ exports.login = asyncHandler(async (req, res) => {
       nom: personne.nom,
       prenom: personne.prenom,
       nomEntreprise: personne.nomEntreprise,
-      etat: personne.etat
+      etat: personne.etat,
+      age: personne.age,
+      sexe: personne.sexe
     }
   });
 });
@@ -120,7 +124,9 @@ exports.getMe = asyncHandler(async (req, res) => {
       nomEntreprise: personne.nomEntreprise,
       etat: personne.etat,
       telephones: personne.telephones,
-      applicantType: personne.applicantType
+      applicantType: personne.applicantType,
+      age: personne.age,
+      sexe: personne.sexe
     },
     tests
   });
