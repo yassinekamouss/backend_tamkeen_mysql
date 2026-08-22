@@ -37,6 +37,11 @@ exports.setupPassword = asyncHandler(async (req, res) => {
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 
+  const tests = await TestElegibilite.findAll({
+    where: { personneId: personne.id },
+    order: [["createdAt", "DESC"]]
+  });
+
   return api.ok(res, {
     message: "Mot de passe configuré avec succès.",
     clientToken,
@@ -47,9 +52,12 @@ exports.setupPassword = asyncHandler(async (req, res) => {
       prenom: personne.prenom,
       nomEntreprise: personne.nomEntreprise,
       etat: personne.etat,
+      applicantType: personne.applicantType,
+      telephones: personne.telephones,
       age: personne.age,
       sexe: personne.sexe
-    }
+    },
+    tests
   });
 });
 
@@ -85,6 +93,11 @@ exports.login = asyncHandler(async (req, res) => {
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 
+  const tests = await TestElegibilite.findAll({
+    where: { personneId: personne.id },
+    order: [["createdAt", "DESC"]]
+  });
+
   return api.ok(res, {
     message: "Connexion réussie.",
     clientToken,
@@ -95,17 +108,20 @@ exports.login = asyncHandler(async (req, res) => {
       prenom: personne.prenom,
       nomEntreprise: personne.nomEntreprise,
       etat: personne.etat,
+      applicantType: personne.applicantType,
+      telephones: personne.telephones,
       age: personne.age,
       sexe: personne.sexe
-    }
+    },
+    tests
   });
 });
 
 exports.getMe = asyncHandler(async (req, res) => {
   const clientId = req.client.id;
-  
+
   const personne = await Personne.findByPk(clientId);
-  
+
   if (!personne) {
     return api.error(res, "Compte introuvable.", 404);
   }
