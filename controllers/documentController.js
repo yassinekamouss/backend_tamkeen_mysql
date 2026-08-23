@@ -3,6 +3,7 @@ const path = require("path");
 const Dossier = require("../models/Dossier");
 const Document = require("../models/Document");
 const DocumentRequirement = require("../models/DocumentRequirement");
+const dossierPipelineService = require("../services/dossierPipelineService");
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
 const { logActivity } = require("../utils/activity");
@@ -116,7 +117,7 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
   });
 });
 
-// 3. Bascule manuelle (Déclencheur) : Validation stricte & passage à AI_DRAFTING
+// 3. Bascule manuelle (Déclencheur) : Validation stricte, passage à AI_DRAFTING & Lancement du Pipeline Asynchrone
 exports.submitInputs = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
 
@@ -167,8 +168,8 @@ exports.submitInputs = asyncHandler(async (req, res) => {
   await dossier.save();
 
   // Émission socket et log d'activité post-soumission
+  const io = req.app.get("io");
   try {
-    const io = req.app.get("io");
     if (io) {
       io.to("admins").emit("dossier:inputs_submitted", {
         dossierId: dossier.id,
@@ -186,6 +187,13 @@ exports.submitInputs = asyncHandler(async (req, res) => {
     message: `Le client a finalisé le téléversement de ses pièces pour le dossier #${dossier.id}. Statut passé à AI_DRAFTING.`,
     entity: { kind: "dossier", id: String(dossier.id) },
     actor: { id: String(req.user.id), type: req.user.role },
+  });
+
+  // Déclenchement asynchrone non-bloquant du pipeline MLOps (Parsing -> LLM -> Hydratation -> FSM)
+  setImmediate(() => {
+    dossierPipelineService.processDossier(dossier.id, io).catch((err) => {
+      console.error(`[Pipeline Async Trigger Error] Dossier #${dossier.id}:`, err);
+    });
   });
 
   return api.ok(res, {
