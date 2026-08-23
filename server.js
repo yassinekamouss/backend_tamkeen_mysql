@@ -99,6 +99,7 @@ const partenairesRoutes = require("./routes/partenairesRoutes");
 const clientAuthRoutes = require("./routes/clientAuthRoutes");
 const authRoutes = require("./routes/authRoutes");
 const dossierRoutes = require("./routes/documentRoutes");
+const adminDossierRoutes = require("./routes/adminDossierRoutes");
 
 // 5. BOT META MIDDLEWARE FOR SOCIAL PREVIEWS
 app.use(botMetaMiddleware);
@@ -127,6 +128,10 @@ app.use("/api/stats", statsRoutes);
 app.use("/api/news", newsRoutes);
 app.use("/api/partenaires", partenairesRoutes);
 app.use("/api/client-auth", clientAuthRoutes);
+
+// Support des routes admin de dossier (/api/admin/dossiers)
+app.use(adminPath + "/dossiers", adminDossierRoutes);
+app.use("/api/admin/dossiers", adminDossierRoutes);
 
 // Supporter aussi les routes admin attendues par le frontend (/api/admin/news)
 app.use(adminPath + "/news", newsRoutes);
@@ -182,7 +187,7 @@ async function startServer() {
     await connectDB(); // 1. Connexion
 
     // 2. Synchronisation (MODIFIÉ)
-    await sequelize.sync({ alter: false });
+    await sequelize.sync({ alter: true });
     // await sequelize.sync({ force: true });
     console.log("✅ Toutes les tables ont été synchronisées.");
 
