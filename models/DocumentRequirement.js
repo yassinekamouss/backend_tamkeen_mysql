@@ -13,7 +13,7 @@ const DocumentRequirement = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: false,
       references: {
-        model: "Dossiers",
+        model: "dossiers",
         key: "id",
       },
     },
@@ -35,7 +35,7 @@ const DocumentRequirement = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: true,
       references: {
-        model: "Documents",
+        model: "documents",
         key: "id",
       },
     },
