@@ -1,25 +1,107 @@
 const { sequelize } = require("../config/db");
-const Admin = require("./Admin");
-const Personne = require("./Personne");
+const User = require("./User");
+const Dossier = require("./Dossier");
+const DossierData = require("./DossierData");
+const Document = require("./Document");
+const ConsultantRequest = require("./ConsultantRequest");
 const TestElegibilite = require("./TestElegibilite");
+const Program = require("./Program");
+const Activity = require("./Activity");
+const News = require("./News");
+const Partenaires = require("./Partenaires");
+const AgentConversation = require("./AgentConversation");
 
-// Define associations here to avoid circular requires in model files
-
-// Admin 1..N Personne (consultantAssocie)
-Admin.hasMany(Personne, {
-  as: "personnes",
-  foreignKey: "consultantAssocieId",
+// User <-> Dossier (Client)
+User.hasMany(Dossier, {
+  as: "dossiers",
+  foreignKey: "client_id",
 });
-Personne.belongsTo(Admin, {
-  as: "consultantAssocie",
-  foreignKey: "consultantAssocieId",
-});
-
-// Personne 1..N TestElegibilite
-Personne.hasMany(TestElegibilite, { as: "tests", foreignKey: "personneId" });
-TestElegibilite.belongsTo(Personne, {
-  as: "personne",
-  foreignKey: "personneId",
+Dossier.belongsTo(User, {
+  as: "client",
+  foreignKey: "client_id",
 });
 
-module.exports = { sequelize, Admin, Personne, TestElegibilite };
+// User <-> Dossier (Consultant)
+User.hasMany(Dossier, {
+  as: "assignedDossiers",
+  foreignKey: "consultant_id",
+});
+Dossier.belongsTo(User, {
+  as: "consultant",
+  foreignKey: "consultant_id",
+});
+
+// User <-> TestElegibilite
+User.hasMany(TestElegibilite, {
+  as: "tests",
+  foreignKey: "client_id",
+});
+TestElegibilite.belongsTo(User, {
+  as: "client",
+  foreignKey: "client_id",
+});
+
+// TestElegibilite <-> Dossier (Optionnel)
+TestElegibilite.hasMany(Dossier, {
+  as: "dossiers",
+  foreignKey: "test_id",
+});
+Dossier.belongsTo(TestElegibilite, {
+  as: "testElegibilite",
+  foreignKey: "test_id",
+});
+
+// Dossier <-> DossierData (1-to-1)
+Dossier.hasOne(DossierData, {
+  as: "dossierData",
+  foreignKey: "dossier_id",
+});
+DossierData.belongsTo(Dossier, {
+  as: "dossier",
+  foreignKey: "dossier_id",
+});
+
+// Dossier <-> Document (1-to-N)
+Dossier.hasMany(Document, {
+  as: "documents",
+  foreignKey: "dossier_id",
+});
+Document.belongsTo(Dossier, {
+  as: "dossier",
+  foreignKey: "dossier_id",
+});
+
+// User <-> Document (Uploader)
+User.hasMany(Document, {
+  as: "uploadedDocuments",
+  foreignKey: "uploader_id",
+});
+Document.belongsTo(User, {
+  as: "uploader",
+  foreignKey: "uploader_id",
+});
+
+// Dossier <-> ConsultantRequest (1-to-N)
+Dossier.hasMany(ConsultantRequest, {
+  as: "consultantRequests",
+  foreignKey: "dossier_id",
+});
+ConsultantRequest.belongsTo(Dossier, {
+  as: "dossier",
+  foreignKey: "dossier_id",
+});
+
+module.exports = {
+  sequelize,
+  User,
+  Dossier,
+  DossierData,
+  Document,
+  ConsultantRequest,
+  TestElegibilite,
+  Program,
+  Activity,
+  News,
+  Partenaires,
+  AgentConversation,
+};

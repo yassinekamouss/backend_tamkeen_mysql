@@ -5,7 +5,14 @@ const TestElegibilite = sequelize.define(
   "TestElegibilite",
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
-    personneId: { type: DataTypes.INTEGER, allowNull: false },
+    client_id: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      references: {
+        model: "users",
+        key: "id",
+      },
+    },
     secteurTravail: { type: DataTypes.STRING(255), allowNull: false },
     branche: { type: DataTypes.STRING(255), allowNull: true },
     region: { type: DataTypes.STRING(255), allowNull: false },
@@ -16,10 +23,7 @@ const TestElegibilite = sequelize.define(
       allowNull: true,
       get() {
         const rawValue = this.getDataValue("chiffreAffaires");
-        // Gérer le cas où c'est null
-        if (!rawValue) {
-          return null;
-        }
+        if (!rawValue) return null;
         if (typeof rawValue === "string") {
           try {
             return JSON.parse(rawValue);
@@ -27,7 +31,7 @@ const TestElegibilite = sequelize.define(
             return rawValue;
           }
         }
-        return rawValue; // C'est déjà un objet
+        return rawValue;
       },
     },
     montantInvestissement: { type: DataTypes.STRING(100), allowNull: false },
@@ -40,13 +44,12 @@ const TestElegibilite = sequelize.define(
         const rawValue = this.getDataValue("programmesEligibles");
         if (typeof rawValue === "string") {
           try {
-            // S'assurer qu'on retourne un tableau, même si le string est vide
             return JSON.parse(rawValue || "[]");
           } catch (e) {
-            return []; // Défaut de sécurité
+            return [];
           }
         }
-        return rawValue; // C'est déjà un tableau
+        return rawValue;
       },
     },
     wannaBeContacted: {

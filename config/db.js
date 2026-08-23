@@ -1,3 +1,4 @@
+require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 const { Sequelize } = require('sequelize');
 
 // 1. Remplacez par vos identifiants MySQL de cPanel

@@ -1,0 +1,64 @@
+const { DataTypes } = require("sequelize");
+const { sequelize } = require("../config/db");
+
+const Dossier = sequelize.define(
+  "Dossier",
+  {
+    id: {
+      type: DataTypes.INTEGER,
+      autoIncrement: true,
+      primaryKey: true,
+    },
+    client_id: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      references: {
+        model: "users",
+        key: "id",
+      },
+    },
+    consultant_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: {
+        model: "users",
+        key: "id",
+      },
+    },
+    test_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: {
+        model: "tests_elegibilite",
+        key: "id",
+      },
+    },
+    plan_type: {
+      type: DataTypes.ENUM("PLAN_1", "PLAN_2"),
+      allowNull: false,
+      defaultValue: "PLAN_1",
+    },
+    status: {
+      type: DataTypes.ENUM(
+        "AWAITING_INPUTS",
+        "AI_DRAFTING",
+        "CONSULTANT_REVIEW",
+        "AWAITING_CLIENT_INFO",
+        "DELIVERED"
+      ),
+      allowNull: false,
+      defaultValue: "AWAITING_INPUTS",
+    },
+    current_step_progress: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1,
+    },
+  },
+  {
+    tableName: "dossiers",
+    timestamps: true,
+  }
+);
+
+module.exports = Dossier;
