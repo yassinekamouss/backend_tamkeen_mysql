@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const Dossier = require("../models/Dossier");
 const Document = require("../models/Document");
 const DocumentRequirement = require("../models/DocumentRequirement");
@@ -59,6 +61,14 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
 
   if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
     return api.error(res, "Accès non autorisé à ce dossier.", 403);
+  }
+
+  if (req.user.role === "CLIENT" && dossier.status !== "AWAITING_INPUTS") {
+    return api.error(
+      res,
+      `Action impossible : Le dossier est au statut '${dossier.status}'.`,
+      400
+    );
   }
 
   // Enregistrer le document dans la table Documents
@@ -181,5 +191,91 @@ exports.submitInputs = asyncHandler(async (req, res) => {
   return api.ok(res, {
     message: "Dossier soumis avec succès. L'analyse et la génération par l'IA ont été démarrées.",
     dossier,
+  });
+});
+
+// 4. Supprimer un document et le supprimer du disque + BDD + réinitialiser/supprimer la requirement associée
+exports.deleteDocument = asyncHandler(async (req, res) => {
+  const dossierId = parseInt(req.params.dossierId, 10);
+  const documentId = parseInt(req.params.documentId, 10);
+
+  if (isNaN(dossierId) || dossierId <= 0 || isNaN(documentId) || documentId <= 0) {
+    return api.error(res, "Paramètres d'identifiant invalides.", 400);
+  }
+
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) {
+    return api.error(res, "Dossier introuvable.", 404);
+  }
+
+  if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
+    return api.error(res, "Accès non autorisé à ce dossier.", 403);
+  }
+
+  if (req.user.role === "CLIENT" && dossier.status !== "AWAITING_INPUTS") {
+    return api.error(
+      res,
+      `Modifications impossibles : Le dossier est au statut '${dossier.status}'.`,
+      400
+    );
+  }
+
+  const document = await Document.findOne({
+    where: { id: documentId, dossier_id: dossierId },
+  });
+
+  if (!document) {
+    return api.error(res, "Document introuvable.", 404);
+  }
+
+  // 1. Chercher le DocumentRequirement associé à ce document
+  const requirement = await DocumentRequirement.findOne({
+    where: { uploaded_document_id: documentId, dossier_id: dossierId },
+  });
+
+  // 2. Suppression physique du fichier sur le disque (répertoire uploads)
+  if (document.file_path) {
+    let filePathToDelete = document.file_path;
+    if (!fs.existsSync(filePathToDelete) && !path.isAbsolute(filePathToDelete)) {
+      filePathToDelete = path.join(__dirname, "..", document.file_path);
+    }
+
+    if (fs.existsSync(filePathToDelete)) {
+      try {
+        fs.unlinkSync(filePathToDelete);
+      } catch (err) {
+        console.error("Erreur lors de la suppression physique du fichier sur le disque:", err);
+      }
+    }
+  }
+
+  // 3. Mise à jour ou suppression du DocumentRequirement
+  if (requirement) {
+    if (requirement.is_required) {
+      // Pour une pièce obligatoire pré-définie, réinitialiser le statut
+      requirement.uploaded_document_id = null;
+      requirement.status = "PENDING";
+      await requirement.save();
+    } else {
+      // Pour un document optionnel / libre (custom upload), supprimer la ligne de checklist
+      await requirement.destroy();
+    }
+  }
+
+  // 4. Supprimer l'enregistrement Document de la base de données
+  await document.destroy();
+
+  // Log de l'activité
+  await logActivity(req, {
+    type: "document_deleted",
+    title: "Pièce justificative supprimée",
+    message: `Le document '${document.original_name}' (ID #${document.id}) du dossier #${dossierId} a été supprimé définitivement.`,
+    entity: { kind: "document", id: String(document.id) },
+    actor: { id: String(req.user.id), type: req.user.role },
+  });
+
+  return api.ok(res, {
+    message: "Le fichier et ses enregistrements associés ont été supprimés avec succès.",
+    documentId,
   });
 });

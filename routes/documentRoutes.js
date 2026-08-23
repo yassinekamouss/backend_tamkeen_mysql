@@ -17,6 +17,9 @@ router.post(
   documentController.uploadDocument
 );
 
+// Supprimer définitivement un document (du disque et de la BDD)
+router.delete("/:dossierId/documents/:documentId", documentController.deleteDocument);
+
 // Déclencheur manuel : valider les pièces et passer au statut AI_DRAFTING
 router.post("/:dossierId/submit-inputs", documentController.submitInputs);
 
