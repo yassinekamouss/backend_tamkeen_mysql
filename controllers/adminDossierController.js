@@ -49,7 +49,7 @@ exports.getDossiers = asyncHandler(async (req, res) => {
       { nom: { [Op.like]: `%${search}%` } },
       { prenom: { [Op.like]: `%${search}%` } },
       { email: { [Op.like]: `%${search}%` } },
-      { company_name: { [Op.like]: `%${search}%` } },
+      { nomEntreprise: { [Op.like]: `%${search}%` } },
     ];
   }
 
@@ -59,7 +59,7 @@ exports.getDossiers = asyncHandler(async (req, res) => {
       {
         model: User,
         as: "client",
-        attributes: ["id", "nom", "prenom", "email", "telephone", "company_name"],
+        attributes: ["id", "nom", "prenom", "email", "telephones", "nomEntreprise"],
         where: Object.keys(userWhereClause).length > 0 ? userWhereClause : undefined,
       },
       {
@@ -95,7 +95,7 @@ exports.getDossierById = asyncHandler(async (req, res) => {
       {
         model: User,
         as: "client",
-        attributes: ["id", "nom", "prenom", "email", "telephone", "company_name"],
+        attributes: ["id", "nom", "prenom", "email", "telephones", "nomEntreprise"],
       },
       {
         model: Document,
