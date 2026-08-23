@@ -97,6 +97,7 @@ const newsRoutes = require("./routes/newsRoutes");
 const activityRoutes = require("./routes/activityRoutes");
 const partenairesRoutes = require("./routes/partenairesRoutes");
 const clientAuthRoutes = require("./routes/clientAuthRoutes");
+const authRoutes = require("./routes/authRoutes");
 
 // 5. BOT META MIDDLEWARE FOR SOCIAL PREVIEWS
 app.use(botMetaMiddleware);
@@ -114,6 +115,7 @@ app.get("/api/health", (req, res) => {
 const adminPath = process.env.ADMIN_URL_PREFIX || "/api/admin";
 
 // Routes API
+app.use("/api/auth", authRoutes);
 app.use("/api/test", testRoutes);
 app.use("/api/programs", programRoutes);
 app.use(adminPath + "/login", authLimiter);

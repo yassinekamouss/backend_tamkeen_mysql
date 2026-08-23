@@ -1,22 +1,21 @@
-const Personne = require("../models/Personne");
+const { sequelize } = require("../config/db");
+const User = require("../models/User");
+const Dossier = require("../models/Dossier");
 const TestElegibilite = require("../models/TestElegibilite");
 const Program = require("../models/Program");
 const getPrograms = require("../utils/eligibilityHelpers");
 const sendEmail = require("../utils/email");
 const { logActivity } = require("../utils/activity");
+const crypto = require("crypto");
 
 // 🧩 Fonction robuste pour parser les téléphones
 function parseTelephones(telephones) {
   if (!telephones) return [];
   try {
     let parsed = telephones;
-
-    // Si c'est une chaîne JSON → on parse
     if (typeof parsed === "string") {
       parsed = JSON.parse(parsed);
     }
-
-    // Retourne toujours un tableau
     return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     return [];
@@ -24,22 +23,22 @@ function parseTelephones(telephones) {
 }
 
 // Vérifier si les informations sont identiques
-function verifierInfosIdentiques(personne, data) {
+function verifierInfosIdentiques(user, data) {
   if (data.applicantType === "physique") {
     return (
-      personne.nom === data.nom &&
-      personne.prenom === data.prenom &&
-      personne.sexe === data.sexe
+      user.nom === data.nom &&
+      user.prenom === data.prenom &&
+      user.sexe === data.sexe
     );
   } else if (data.applicantType === "morale") {
-    return personne.nomEntreprise === data.nomEntreprise;
+    return user.nomEntreprise === data.nomEntreprise;
   }
   return false;
 }
 
-// Gérer la personne existante
-async function gererPersonneExistante(personne, data) {
-  const infosIdentiques = verifierInfosIdentiques(personne, data);
+// Gérer l'utilisateur existant
+async function gererUserExistant(user, data, transaction) {
+  const infosIdentiques = verifierInfosIdentiques(user, data);
 
   if (!infosIdentiques) {
     const champDiff =
@@ -48,94 +47,92 @@ async function gererPersonneExistante(personne, data) {
         : "nom de l'entreprise";
 
     throw new Error(
-      `Cet email est déjà utilisé par une autre ${data.applicantType === "physique" ? "personne physique" : "entreprise"
+      `Cet email est déjà utilisé par une autre ${
+        data.applicantType === "physique" ? "personne physique" : "entreprise"
       } avec des informations différentes (${champDiff}).`
     );
   }
 
-  // 🧠 Si les infos sont identiques mais l'âge a changé → on met à jour
   if (
     data.applicantType === "physique" &&
     infosIdentiques &&
-    data.age !== personne.age
+    data.age !== user.age
   ) {
-    personne.age = data.age;
-    await personne.save();
+    user.age = data.age;
+    await user.save({ transaction });
   }
 
-  // --- Gestion du numéro de téléphone ---
-  let currentPhones = parseTelephones(personne.telephones);
+  let currentPhones = parseTelephones(user.telephones);
 
   if (data.telephone && !currentPhones.includes(data.telephone)) {
     currentPhones.push(data.telephone);
-
-    // ✅ On enregistre directement sous forme de tableau (pas de double JSON)
-    personne.telephones = currentPhones;
-
-    const allowedEtats = ["En traitement", "En attente", "Terminé"];
-    if (!allowedEtats.includes(personne.etat)) {
-      personne.etat = "En attente";
-    }
-
-    await personne.save();
+    user.telephones = currentPhones;
+    await user.save({ transaction });
   }
 
-  return personne;
+  return user;
 }
 
-// Créer une nouvelle personne
-async function creerNouvellePersonne(data) {
+// Créer un nouvel utilisateur avec le rôle CLIENT
+async function creerNouveauUser(data, transaction) {
   const telephones = data.telephone ? [data.telephone] : [];
 
-  return await Personne.create({
-    applicantType: data.applicantType,
-    nom: data.nom,
-    prenom: data.prenom,
-    age: data.age,
-    sexe: data.sexe,
-    nomEntreprise: data.nomEntreprise,
-    email: data.email,
-    telephones: telephones,
-    etat: "En attente",
-  });
+  return await User.create(
+    {
+      role: "CLIENT",
+      applicantType: data.applicantType,
+      nom: data.nom,
+      prenom: data.prenom,
+      age: data.age,
+      sexe: data.sexe,
+      nomEntreprise: data.nomEntreprise,
+      email: data.email ? data.email.toLowerCase().trim() : "",
+      telephones: telephones,
+      isActive: true,
+    },
+    { transaction }
+  );
 }
 
-// Créer le test d'éligibilité
-async function creerTestElegibilite(personne, data, eligiblePrograms) {
+// Créer le test d'éligibilité (lié au client_id)
+async function creerTestElegibilite(user, data, eligiblePrograms, transaction) {
   const currentYear = new Date().getFullYear();
   const y1 = currentYear - 1;
   const y2 = currentYear - 2;
   const y3 = currentYear - 3;
 
-  return await TestElegibilite.create({
-    personneId: personne.id,
-    secteurTravail: data.secteurTravail,
-    branche: data.branche || null,
-    region: data.region,
-    statutJuridique: data.statutJuridique,
-    anneeCreation: data.anneeCreation,
-    chiffreAffaires: {
-      [`chiffreAffaire${y3}`]:
-        parseFloat(data[`chiffreAffaire${y3}`]) ||
-        parseFloat(data.chiffreAffaire2022) ||
-        undefined,
-      [`chiffreAffaire${y2}`]:
-        parseFloat(data[`chiffreAffaire${y2}`]) ||
-        parseFloat(data.chiffreAffaire2023) ||
-        undefined,
-      [`chiffreAffaire${y1}`]:
-        parseFloat(data[`chiffreAffaire${y1}`]) ||
-        parseFloat(data.chiffreAffaire2024) ||
-        undefined,
+  return await TestElegibilite.create(
+    {
+      client_id: user.id,
+      secteurTravail: data.secteurTravail,
+      branche: data.branche || null,
+      region: data.region,
+      statutJuridique: data.statutJuridique,
+      anneeCreation: data.anneeCreation,
+      chiffreAffaires: {
+        [`chiffreAffaire${y3}`]:
+          parseFloat(data[`chiffreAffaire${y3}`]) ||
+          parseFloat(data.chiffreAffaire2022) ||
+          undefined,
+        [`chiffreAffaire${y2}`]:
+          parseFloat(data[`chiffreAffaire${y2}`]) ||
+          parseFloat(data.chiffreAffaire2023) ||
+          undefined,
+        [`chiffreAffaire${y1}`]:
+          parseFloat(data[`chiffreAffaire${y1}`]) ||
+          parseFloat(data.chiffreAffaire2024) ||
+          undefined,
+      },
+      montantInvestissement: data.montantInvestissement,
+      numberOfEmployees: data.numberOfEmployees || null,
+      programmesEligibles: eligiblePrograms.map((p) => p.name.fr),
     },
-    montantInvestissement: data.montantInvestissement,
-    numberOfEmployees: data.numberOfEmployees || null,
-    programmesEligibles: eligiblePrograms.map((p) => p.name.fr),
-  });
+    { transaction }
+  );
 }
 
 // Émettre l'événement Socket.IO
-function emettreEvenementSocket(req, created, personne, eligiblePrograms) {
+function emettreEvenementSocket(req, created, user, eligiblePrograms) {
   try {
     const io = req.app.get("io");
     if (io) {
@@ -143,13 +140,13 @@ function emettreEvenementSocket(req, created, personne, eligiblePrograms) {
         id: String(created.id),
         createdAt: created.createdAt,
         applicant: {
-          id: String(personne.id),
-          type: personne.applicantType,
+          id: String(user.id),
+          type: user.applicantType,
           name:
-            personne.applicantType === "morale"
-              ? personne.nomEntreprise
-              : `${personne.nom || ""} ${personne.prenom || ""}`.trim(),
-          email: personne.email,
+            user.applicantType === "morale"
+              ? user.nomEntreprise
+              : `${user.nom || ""} ${user.prenom || ""}`.trim(),
+          email: user.email,
         },
         formType: "eligibility",
         region: created.region,
@@ -165,28 +162,29 @@ function emettreEvenementSocket(req, created, personne, eligiblePrograms) {
 }
 
 // Logger l'activité
-async function loggerActivite(req, created, personne, eligiblePrograms) {
+async function loggerActivite(req, created, user, eligiblePrograms) {
   try {
     const applicantName =
-      personne.applicantType === "morale"
-        ? personne.nomEntreprise
-        : `${personne.nom || ""} ${personne.prenom || ""}`.trim();
+      user.applicantType === "morale"
+        ? user.nomEntreprise
+        : `${user.nom || ""} ${user.prenom || ""}`.trim();
     await logActivity(req, {
       type: "test_submitted",
       title: "Nouveau test d'éligibilité",
-      message: `${applicantName || "Utilisateur"} • ${created.region} • ${eligiblePrograms.length
-        ? `${eligiblePrograms.length} programme(s) éligible(s)`
-        : "Aucun programme éligible"
-        }`,
+      message: `${applicantName || "Utilisateur"} • ${created.region} • ${
+        eligiblePrograms.length
+          ? `${eligiblePrograms.length} programme(s) éligible(s)`
+          : "Aucun programme éligible"
+      }`,
       entity: { kind: "test", id: String(created.id) },
       meta: {
         region: created.region,
         eligible: eligiblePrograms.length > 0,
         applicant: {
-          id: String(personne.id),
-          type: personne.applicantType,
+          id: String(user.id),
+          type: user.applicantType,
           name: applicantName,
-          email: personne.email,
+          email: user.email,
         },
       },
       actor: null,
@@ -197,14 +195,13 @@ async function loggerActivite(req, created, personne, eligiblePrograms) {
 }
 
 // Générer le bloc nom pour l'email
-function genererBlocNom(personne) {
-  if (personne.applicantType === "morale") {
-    return `<li><strong>Nom de l'entreprise :</strong> ${personne.nomEntreprise || "—"
-      }</li>`;
+function genererBlocNom(user) {
+  if (user.applicantType === "morale") {
+    return `<li><strong>Nom de l'entreprise :</strong> ${user.nomEntreprise || "—"}</li>`;
   } else {
     return `
-      <li><strong>Nom :</strong> ${personne.nom || "—"}</li>
-      <li><strong>Prénom :</strong> ${personne.prenom || "—"}</li>
+      <li><strong>Nom :</strong> ${user.nom || "—"}</li>
+      <li><strong>Prénom :</strong> ${user.prenom || "—"}</li>
     `;
   }
 }
@@ -231,8 +228,8 @@ function genererChiffresAffairesTxt(created) {
 }
 
 // Générer l'email éligible
-function genererEmailEligible(personne, data, created) {
-  const blocNom = genererBlocNom(personne);
+function genererEmailEligible(user, data, created) {
+  const blocNom = genererBlocNom(user);
   const chiffresAffairesTxt = genererChiffresAffairesTxt(created);
 
   return `
@@ -258,26 +255,34 @@ function genererEmailEligible(personne, data, created) {
       <div style="background:#fafafa;border-radius:8px;padding:18px;margin:16px 0;border:1px solid #e5e7eb;">
         <ul style="padding-left:18px;margin:0;list-style-type:none;">
           ${blocNom}
-          <li style="margin-bottom:6px;"><strong>Téléphone :</strong> ${data.telephone || personne.telephones?.[0] || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Email :</strong> ${personne.email || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Ville :</strong> ${created.region || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Statut Juridique :</strong> ${created.statutJuridique || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${created.secteurTravail || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${created.branche || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${created.anneeCreation || "—"
-    }</li>
+          <li style="margin-bottom:6px;"><strong>Téléphone :</strong> ${
+            data.telephone || user.telephones?.[0] || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Email :</strong> ${
+            user.email || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Ville :</strong> ${
+            created.region || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Statut Juridique :</strong> ${
+            created.statutJuridique || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${
+            created.secteurTravail || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${
+            created.branche || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${
+            created.anneeCreation || "—"
+          }</li>
           <li style="margin-bottom:6px;"><strong>Chiffres d'affaires :</strong><br>${chiffresAffairesTxt.replace(
-      /\n/g,
-      "<br>"
-    )}</li>
-          <li><strong>Montant d'investissement :</strong> ${created.montantInvestissement || "—"
-    }</li>
+            /\n/g,
+            "<br>"
+          )}</li>
+          <li><strong>Montant d'investissement :</strong> ${
+            created.montantInvestissement || "—"
+          }</li>
         </ul>
       </div>
 
@@ -288,19 +293,23 @@ function genererEmailEligible(personne, data, created) {
         <li>répondre à vos questions.</li>
       </ul>
 
-      ${personne.password ? `
+      ${
+        user.password_hash
+          ? `
       <div style="background:#e6fffa;border:1px solid #38b2ac;border-radius:8px;padding:24px;margin:30px 0;text-align:center;">
         <h3 style="color:#2c7a7b;margin-top:0;font-size:18px;">Suivre votre dossier</h3>
         <p style="color:#285e61;margin-bottom:20px;">Ce nouveau test a bien été ajouté à votre compte. Vous pouvez suivre son avancement en vous connectant à votre espace client :</p>
         <a href="${process.env.FRONTEND_ORIGIN}/login" style="background:#319795;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:bold;display:inline-block;">Accéder à mon espace</a>
       </div>
-      ` : `
+      `
+          : `
       <div style="background:#e6fffa;border:1px solid #38b2ac;border-radius:8px;padding:24px;margin:30px 0;text-align:center;">
         <h3 style="color:#2c7a7b;margin-top:0;font-size:18px;">Créer votre Espace Client</h3>
         <p style="color:#285e61;margin-bottom:20px;">Afin de suivre l'avancement de votre dossier, veuillez finaliser la création de votre compte client en cliquant sur le bouton ci-dessous :</p>
-        <a href="${process.env.FRONTEND_ORIGIN}/setup-password?token=${personne.registrationToken}" style="background:#319795;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:bold;display:inline-block;">Créer mon compte</a>
+        <a href="${process.env.FRONTEND_ORIGIN}/setup-password?token=${user.registrationToken}" style="background:#319795;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:bold;display:inline-block;">Créer mon compte</a>
       </div>
-      `}
+      `
+      }
 
       <p>En attendant, préparez les documents relatifs à votre projet/entreprise afin de faciliter la suite du processus.</p>
 
@@ -309,8 +318,9 @@ function genererEmailEligible(personne, data, created) {
       <p style="margin-top:24px;">Bien cordialement,</p>
 
       <div style="border-top:1px solid #e2e8f0;margin-top:32px;padding-top:24px;text-align:center;">
-        <img src="${process.env.FRONTEND_ORIGIN
-    }/tamkeen.png" alt="Tamkeen Center"
+        <img src="${
+          process.env.FRONTEND_ORIGIN
+        }/tamkeen.png" alt="Tamkeen Center"
              width="120" style="display:block;margin:0 auto 14px;" />
         <p style="font-weight:600;font-size:16px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen</p>
         <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">Centre d'accompagnement & développement</p>
@@ -334,8 +344,8 @@ function genererEmailEligible(personne, data, created) {
 }
 
 // Générer l'email non éligible
-function genererEmailNonEligible(personne, data, created) {
-  const blocNom = genererBlocNom(personne);
+function genererEmailNonEligible(user, data, created) {
+  const blocNom = genererBlocNom(user);
   const chiffresAffairesTxt = genererChiffresAffairesTxt(created);
 
   return `
@@ -360,26 +370,34 @@ function genererEmailNonEligible(personne, data, created) {
       <div style="background:#fafafa;border-radius:8px;padding:18px;margin:16px 0;border:1px solid #e5e7eb;">
         <ul style="padding-left:18px;margin:0;list-style-type:none;">
           ${blocNom}
-          <li style="margin-bottom:6px;"><strong>Téléphone :</strong> ${data.telephone || personne.telephones?.[0] || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Email :</strong> ${personne.email || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Ville :</strong> ${created.region || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Statut Juridique :</strong> ${created.statutJuridique || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${created.secteurTravail || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${created.branche || "—"
-    }</li>
-          <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${created.anneeCreation || "—"
-    }</li>
+          <li style="margin-bottom:6px;"><strong>Téléphone :</strong> ${
+            data.telephone || user.telephones?.[0] || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Email :</strong> ${
+            user.email || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Ville :</strong> ${
+            created.region || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Statut Juridique :</strong> ${
+            created.statutJuridique || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Secteur d'activité :</strong> ${
+            created.secteurTravail || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Branche :</strong> ${
+            created.branche || "—"
+          }</li>
+          <li style="margin-bottom:6px;"><strong>Date de création :</strong> ${
+            created.anneeCreation || "—"
+          }</li>
           <li style="margin-bottom:6px;"><strong>Chiffres d'affaires :</strong><br>${chiffresAffairesTxt.replace(
-      /\n/g,
-      "<br>"
-    )}</li>
-          <li><strong>Montant d'investissement :</strong> ${created.montantInvestissement || "—"
-    }</li>
+            /\n/g,
+            "<br>"
+          )}</li>
+          <li><strong>Montant d'investissement :</strong> ${
+            created.montantInvestissement || "—"
+          }</li>
         </ul>
       </div>
 
@@ -392,8 +410,9 @@ function genererEmailNonEligible(personne, data, created) {
       <p style="margin-top:24px;">Bien cordialement,</p>
 
       <div style="border-top:1px solid #e2e8f0;margin-top:32px;padding-top:24px;text-align:center;">
-        <img src="${process.env.FRONTEND_ORIGIN
-    }/tamkeen.png" alt="Tamkeen Center"
+        <img src="${
+          process.env.FRONTEND_ORIGIN
+        }/tamkeen.png" alt="Tamkeen Center"
              width="120" style="display:block;margin:0 auto 14px;" />
         <p style="font-weight:600;font-size:16px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen</p>
         <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">Centre d'accompagnement & développement</p>
@@ -417,75 +436,103 @@ function genererEmailNonEligible(personne, data, created) {
 }
 
 // Envoyer l'email de résultat
-async function envoyerEmailResultat(
-  personne,
-  data,
-  created,
-  eligiblePrograms
-) {
+async function envoyerEmailResultat(user, data, created, eligiblePrograms) {
   const emailSubject = "Résultat de votre test d'éligibilité";
 
   if (eligiblePrograms.length > 0) {
-    const emailEligible = genererEmailEligible(personne, data, created);
+    const emailEligible = genererEmailEligible(user, data, created);
     await sendEmail(data.email, emailSubject, emailEligible);
   } else {
-    const emailNonEligible = genererEmailNonEligible(personne, data, created);
+    const emailNonEligible = genererEmailNonEligible(user, data, created);
     await sendEmail(data.email, emailSubject, emailNonEligible);
   }
 }
 
-// Service principal
+// Service principal enveloppé dans une Transaction Sequelize Atomique
 async function verifierElegibilite(req, data) {
-  // 🔎 Recherche de la personne existante (même email + type)
-  let personne = await Personne.findOne({
-    where: { email: data.email, applicantType: data.applicantType },
-  });
+  const transaction = await sequelize.transaction();
 
-  if (personne) {
-    personne = await gererPersonneExistante(personne, data);
-  } else {
-    personne = await creerNouvellePersonne(data);
-  }
+  try {
+    const emailNormalized = data.email ? data.email.toLowerCase().trim() : "";
 
-  // Récupérer tous les programmes actifs
-  const activePrograms = await Program.findAll({ where: { isActive: true } });
+    // 1. Recherche du User existant par email
+    let user = await User.findOne({
+      where: { email: emailNormalized },
+      transaction,
+    });
 
-  // Trouver les programmes éligibles
-  const eligibleProgramNamesAndLinks = getPrograms(activePrograms, data);
-
-  // Créer un nouveau test pour cette personne
-  const created = await creerTestElegibilite(
-    personne,
-    data,
-    eligibleProgramNamesAndLinks
-  );
-
-  // Émettre l'événement aux admins connectés
-  emettreEvenementSocket(req, created, personne, eligibleProgramNamesAndLinks);
-
-  // Logger l'activité unifiée
-  await loggerActivite(req, created, personne, eligibleProgramNamesAndLinks);
-
-  if (eligibleProgramNamesAndLinks.length > 0) {
-    if (!personne.password) {
-      const crypto = require("crypto");
-      personne.registrationToken = crypto.randomBytes(32).toString("hex");
-      await personne.save();
+    if (user) {
+      user = await gererUserExistant(user, data, transaction);
+    } else {
+      user = await creerNouveauUser(data, transaction);
     }
+
+    // 2. Évaluation des programmes éligibles
+    const activePrograms = await Program.findAll({
+      where: { isActive: true },
+      transaction,
+    });
+    const eligibleProgramNamesAndLinks = getPrograms(activePrograms, data);
+
+    // 3. Attribuer un registrationToken si le client est éligible et n'a pas encore de mot de passe
+    if (eligibleProgramNamesAndLinks.length > 0 && !user.password_hash) {
+      if (!user.registrationToken) {
+        user.registrationToken = crypto.randomBytes(32).toString("hex");
+        await user.save({ transaction });
+      }
+    }
+
+    // 4. Enregistrement du TestElegibilite avec client_id
+    const createdTest = await creerTestElegibilite(
+      user,
+      data,
+      eligibleProgramNamesAndLinks,
+      transaction
+    );
+
+    // 5. Initialisation du Dossier V2 si ÉLIGIBLE
+    let createdDossier = null;
+    if (eligibleProgramNamesAndLinks.length > 0) {
+      createdDossier = await Dossier.create(
+        {
+          client_id: user.id,
+          test_id: createdTest.id,
+          plan_type: "PLAN_1",
+          status: "AWAITING_INPUTS",
+          current_step_progress: 1,
+        },
+        { transaction }
+      );
+    }
+
+    // 6. Envoi de l'email de résultat (Fait partie de la transaction atomique)
+    await envoyerEmailResultat(
+      user,
+      data,
+      createdTest,
+      eligibleProgramNamesAndLinks
+    );
+
+    // Valider définitivement toutes les modifications DB
+    await transaction.commit();
+
+    // Effets de bord asynchrones post-commit
+    emettreEvenementSocket(req, createdTest, user, eligibleProgramNamesAndLinks);
+    await loggerActivite(req, createdTest, user, eligibleProgramNamesAndLinks);
+
+    return {
+      programs: eligibleProgramNamesAndLinks,
+      testId: createdTest.id,
+      dossierId: createdDossier ? createdDossier.id : null,
+    };
+  } catch (error) {
+    await transaction.rollback();
+    console.error(
+      "❌ Erreur lors du test d'éligibilité, rollback effectué :",
+      error.message
+    );
+    throw error;
   }
-
-  // Envoyer l'email de résultat
-  await envoyerEmailResultat(
-    personne,
-    data,
-    created,
-    eligibleProgramNamesAndLinks
-  );
-
-  return {
-    programs: eligibleProgramNamesAndLinks,
-    testId: created.id,
-  };
 }
 
 module.exports = {
