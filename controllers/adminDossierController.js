@@ -78,7 +78,7 @@ exports.getDossiers = asyncHandler(async (req, res) => {
     total: count,
     page,
     totalPages: Math.ceil(count / limit),
-    dossiers,
+    dossiers: dossiers.map((d) => d.toJSON()),
   });
 });
 
@@ -125,7 +125,7 @@ exports.getDossierById = asyncHandler(async (req, res) => {
     return api.error(res, "Dossier introuvable.", 404);
   }
 
-  return api.ok(res, dossier);
+  return api.ok(res, dossier.toJSON());
 });
 
 // 3. GET /api/admin/dossiers/:dossierId/render-report : Rendu HTML Handlebars (Directive 1 : Format wrapper API)
