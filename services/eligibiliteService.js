@@ -1,6 +1,7 @@
 const { sequelize } = require("../config/db");
 const User = require("../models/User");
 const Dossier = require("../models/Dossier");
+const DocumentRequirement = require("../models/DocumentRequirement");
 const TestElegibilite = require("../models/TestElegibilite");
 const Program = require("../models/Program");
 const getPrograms = require("../utils/eligibilityHelpers");
@@ -501,6 +502,31 @@ async function verifierElegibilite(req, data) {
           status: "AWAITING_INPUTS",
           current_step_progress: 1,
         },
+        { transaction }
+      );
+
+      // Instanciation de la checklist par défaut (3 requirements)
+      await DocumentRequirement.bulkCreate(
+        [
+          {
+            dossier_id: createdDossier.id,
+            label: "Modèle J & Statuts",
+            is_required: true,
+            status: "PENDING",
+          },
+          {
+            dossier_id: createdDossier.id,
+            label: "États de synthèse (3 dernières années)",
+            is_required: true,
+            status: "PENDING",
+          },
+          {
+            dossier_id: createdDossier.id,
+            label: "Devis d'investissement",
+            is_required: true,
+            status: "PENDING",
+          },
+        ],
         { transaction }
       );
     }

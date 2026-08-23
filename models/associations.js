@@ -3,6 +3,7 @@ const User = require("./User");
 const Dossier = require("./Dossier");
 const DossierData = require("./DossierData");
 const Document = require("./Document");
+const DocumentRequirement = require("./DocumentRequirement");
 const ConsultantRequest = require("./ConsultantRequest");
 const TestElegibilite = require("./TestElegibilite");
 const Program = require("./Program");
@@ -81,6 +82,26 @@ Document.belongsTo(User, {
   foreignKey: "uploader_id",
 });
 
+// Dossier <-> DocumentRequirement (1-to-N)
+Dossier.hasMany(DocumentRequirement, {
+  as: "requirements",
+  foreignKey: "dossier_id",
+});
+DocumentRequirement.belongsTo(Dossier, {
+  as: "dossier",
+  foreignKey: "dossier_id",
+});
+
+// DocumentRequirement <-> Document (1-to-1 / Optional FK)
+DocumentRequirement.belongsTo(Document, {
+  as: "uploadedDocument",
+  foreignKey: "uploaded_document_id",
+});
+Document.hasOne(DocumentRequirement, {
+  as: "requirement",
+  foreignKey: "uploaded_document_id",
+});
+
 // Dossier <-> ConsultantRequest (1-to-N)
 Dossier.hasMany(ConsultantRequest, {
   as: "consultantRequests",
@@ -97,6 +118,7 @@ module.exports = {
   Dossier,
   DossierData,
   Document,
+  DocumentRequirement,
   ConsultantRequest,
   TestElegibilite,
   Program,

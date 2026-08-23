@@ -1,0 +1,23 @@
+const express = require("express");
+const router = express.Router();
+const documentController = require("../controllers/documentController");
+const authMiddleware = require("../middlewares/authMiddleware");
+const upload = require("../utils/uploadHelper");
+
+// Toutes les routes de gestion des documents nécessitent une authentification
+router.use(authMiddleware);
+
+// Récupérer la checklist dynamique
+router.get("/:dossierId/requirements", documentController.getDossierRequirements);
+
+// Téléverser un fichier et le lier à la checklist
+router.post(
+  "/:dossierId/documents",
+  upload.single("file"),
+  documentController.uploadDocument
+);
+
+// Déclencheur manuel : valider les pièces et passer au statut AI_DRAFTING
+router.post("/:dossierId/submit-inputs", documentController.submitInputs);
+
+module.exports = router;
