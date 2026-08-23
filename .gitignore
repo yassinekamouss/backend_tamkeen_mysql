@@ -28,3 +28,7 @@ uploads/
 .agents/   
 .claude/
 skills-lock.json
+
+.graphifyignore
+.graphify/
+graphify-out/

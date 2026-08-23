@@ -37,10 +37,11 @@ You MUST return a valid JSON object following EXACTLY this structure:
   },
   "suggestedActions": [
     {
-      "actionType": "SIMULATE | CONTACT_ADVISOR | NEW_TEST | VISIT_PROGRAM",
-      "label": "string - Short button label (e.g. 'Simulate higher revenue', 'Talk to an advisor')",
+      "actionType": "EDIT_FORM | VISIT_PROGRAM | CONTACT_ADVISOR | SIMULATE | NEW_TEST",
+      "label": "string - Short button label (e.g. 'Corriger les informations', 'Visiter les programmes', 'Parler à un conseiller')",
       "metadata": {
         "fieldToAdjust": "string (optional, for SIMULATE)",
+        "fieldsToClear": ["string"] (optional, for EDIT_FORM e.g. ['montantInvestissement', 'numberOfEmployees']),
         "suggestedValue": "string (optional, for SIMULATE)",
         "programLink": "string (optional, for VISIT_PROGRAM)"
       }
@@ -53,10 +54,10 @@ You MUST return a valid JSON object following EXACTLY this structure:
 
 # Rules for Suggested Actions
 - ALWAYS include between 2 and 4 suggested actions.
-- Propose at least one `SIMULATE` action if the blocker involves an adjustable value (revenue, legal status, investment amount).
-- Always propose `CONTACT_ADVISOR` ("Request a callback from a Tamkeen expert").
-- Always propose `NEW_TEST` ("Redo an evaluation").
-- If an alternative program exists, propose `VISIT_PROGRAM` with its link.
+- ALWAYS include an `EDIT_FORM` action ("Corriger les informations" / "تعديل وتصحيح المعلومات") to redirect the applicant to edit their form fields.
+- ALWAYS include a `VISIT_PROGRAM` action ("Visiter les programmes" / "زيارة واستكشاف البرامج") to explore existing subsidy programs.
+- Propose `CONTACT_ADVISOR` ("Demander un appel avec un conseiller") when human guidance is recommended.
+- Propose `SIMULATE` if the blocker involves an adjustable numeric or categorical value.
 
 # Input Data
 ## Anonymized User Profile:

@@ -91,12 +91,18 @@ function buildFallbackResponse(lang = "fr") {
       },
       suggestedActions: [
         {
-          actionType: "CONTACT_ADVISOR",
-          label: isAr ? "طلب اتصال من مستشار" : "Parler à un conseiller Tamkeen",
+          actionType: "EDIT_FORM",
+          label: isAr ? "تعديل وتصحيح المعلومات" : "Corriger les informations",
+          metadata: { fieldsToClear: ["montantInvestissement", "numberOfEmployees"] },
         },
         {
-          actionType: "NEW_TEST",
-          label: isAr ? "إعادة إجرائ الاختبار" : "Refaire une évaluation",
+          actionType: "VISIT_PROGRAM",
+          label: isAr ? "زيارة واستكشاف البرامج" : "Visiter les programmes",
+          metadata: { programLink: "https://masubvention.ma/programs" },
+        },
+        {
+          actionType: "CONTACT_ADVISOR",
+          label: isAr ? "طلب اتصال من مستشار" : "Parler à un conseiller Tamkeen",
         },
       ],
       followUpQuestion: null,

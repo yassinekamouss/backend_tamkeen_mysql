@@ -182,8 +182,7 @@ async function startServer() {
     // await sequelize.sync({ force: true });
     console.log("✅ Toutes les tables ont été synchronisées.");
 
-    require("./scripts/deactivateExpiredPrograms"); // 3. Scripts
-
+    // require("./scripts/deactivateExpiredPrograms");
     server.listen(PORT, () => {
       // 4. Démarrage
       console.log(`Server running on PORT: ${PORT}`);
