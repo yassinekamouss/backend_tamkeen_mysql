@@ -5,9 +5,9 @@ const authMiddleware = require("../middlewares/authMiddleware");
 const authorizeRole = require("../middlewares/authorizeRole");
 const upload = require("../utils/uploadHelper");
 
-// Sécurisation globale : Authentification + Rôles ADMIN / CONSULTANT
+// Sécurisation globale : Authentification + Rôles ADMIN / CONSULTANT / Administrateur
 router.use(authMiddleware);
-router.use(authorizeRole("ADMIN", "CONSULTANT"));
+router.use(authorizeRole("ADMIN", "CONSULTANT", "Administrateur"));
 
 // Liste paginée des dossiers avec filtres
 router.get("/", adminDossierController.getDossiers);

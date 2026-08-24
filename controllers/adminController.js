@@ -97,7 +97,7 @@ exports.loginAdmin = async (req, res) => {
 
     // Générer un token JWT
     const token = jwt.sign(
-      { id: admin.id, role: admin.role },
+      { id: admin.id, role: admin.role, isAdminTable: true },
       process.env.JWT_SECRET,
       { expiresIn: "1d" }
     );

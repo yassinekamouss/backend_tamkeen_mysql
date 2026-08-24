@@ -18,6 +18,7 @@ const authorizeRole = (...allowedRoles) => {
       }
 
       if (!roles.includes(currentRole)) {
+        console.error(`[authorizeRole] Access denied. Expected one of: ${roles.join(", ")}, but got: ${currentRole}`);
         return res.status(403).json({
           success: false,
           from: "authorizeRole",

@@ -103,12 +103,18 @@ exports.replyToRequest = async (req, res) => {
       return res.status(404).json({ success: false, message: "Requête introuvable." });
     }
 
+    // Sécurité: Si la requête n'attend pas de fichier, on ignore le fichier potentiellement envoyé
+    let finalAttachmentUrl = null;
+    if (file && request.input_type === "FILE" && request.creator_type === "CONSULTANT") {
+      finalAttachmentUrl = file.filename;
+    }
+
     // Créer le message
     const newMessage = await RequestMessage.create({
       request_id: request.id,
       sender_type: "CLIENT",
       message: message ? message.trim() : null,
-      attachment_url: file ? file.filename : null, // Géré par multer
+      attachment_url: finalAttachmentUrl, // Géré par multer et sécurité
     });
 
     // Optionnel : on peut auto-résoudre la requête si c'était une demande de l'admin

@@ -45,6 +45,10 @@ exports.getDossiers = asyncHandler(async (req, res) => {
     whereClause.plan_type = plan_type;
   }
 
+  if (req.user && req.user.role === "CONSULTANT") {
+    whereClause.consultant_id = req.user.id;
+  }
+
   const userWhereClause = {};
   if (search) {
     userWhereClause[Op.or] = [
@@ -139,6 +143,10 @@ exports.getDossierById = asyncHandler(async (req, res) => {
     return api.error(res, "Dossier introuvable.", 404);
   }
 
+  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+    return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
+  }
+
   return api.ok(res, dossier.toJSON());
 });
 
@@ -152,6 +160,7 @@ exports.renderDossierReport = asyncHandler(async (req, res) => {
 
   const dossierData = await DossierData.findOne({
     where: { dossier_id: dossierId },
+    include: [{ model: Dossier, as: "dossier" }]
   });
 
   if (!dossierData || !dossierData.extracted_json) {
@@ -160,6 +169,10 @@ exports.renderDossierReport = asyncHandler(async (req, res) => {
       "Aucune donnée extraite par l'IA disponible pour ce dossier.",
       404
     );
+  }
+
+  if (dossierData.dossier && req.user && req.user.role === "CONSULTANT" && String(dossierData.dossier.consultant_id) !== String(req.user.id)) {
+    return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
   }
 
   const templatePath = path.join(
@@ -193,6 +206,10 @@ exports.generatePdfReport = asyncHandler(async (req, res) => {
 
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) return api.error(res, "Dossier introuvable.", 404);
+
+  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+    return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
+  }
 
   const dossierData = await DossierData.findOne({
     where: { dossier_id: dossierId },
@@ -267,6 +284,13 @@ exports.updateDossierData = asyncHandler(async (req, res) => {
     return api.error(res, "ID de dossier invalide.", 400);
   }
 
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) return api.error(res, "Dossier introuvable.", 404);
+
+  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+    return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
+  }
+
   if (!extracted_json || typeof extracted_json !== "object") {
     return api.error(res, "Données JSON invalides fournies.", 400);
   }
@@ -317,6 +341,10 @@ exports.createDossierRequest = asyncHandler(async (req, res) => {
     return res.status(404).json({ success: false, message: "Dossier non trouvé." });
   }
 
+  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+    return res.status(403).json({ success: false, message: "Accès refusé : ce dossier ne vous est pas assigné." });
+  }
+
   if (dossier.plan_type !== "PLAN_2") {
     return res.status(403).json({
       success: false,
@@ -354,8 +382,18 @@ exports.replyToRequest = asyncHandler(async (req, res) => {
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) return res.status(404).json({ success: false, message: "Dossier introuvable." });
 
+  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+    return res.status(403).json({ success: false, message: "Accès refusé : ce dossier ne vous est pas assigné." });
+  }
+
   const request = await DossierRequest.findOne({ where: { id: requestId, dossier_id: dossierId } });
   if (!request) return res.status(404).json({ success: false, message: "Requête introuvable." });
+
+  // Rouvrir la requête si elle était clôturée
+  if (request.status === "RESOLVED") {
+    request.status = "PENDING";
+    await request.save();
+  }
 
   const newMessage = await RequestMessage.create({
     request_id: request.id,
@@ -370,6 +408,13 @@ exports.replyToRequest = asyncHandler(async (req, res) => {
 // 5.c PUT /api/admin/dossiers/:dossierId/requests/:requestId/resolve : Clôturer une requête
 exports.resolveRequest = asyncHandler(async (req, res) => {
   const { dossierId, requestId } = req.params;
+
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) return res.status(404).json({ success: false, message: "Dossier introuvable." });
+
+  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+    return res.status(403).json({ success: false, message: "Accès refusé : ce dossier ne vous est pas assigné." });
+  }
 
   const request = await DossierRequest.findOne({ where: { id: requestId, dossier_id: dossierId } });
   if (!request) return res.status(404).json({ success: false, message: "Requête introuvable." });
@@ -399,6 +444,11 @@ exports.returnToClient = asyncHandler(async (req, res) => {
     if (!dossier) {
       await t.rollback();
       return api.error(res, "Dossier introuvable.", 404);
+    }
+
+    if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+      await t.rollback();
+      return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
     }
 
     const pendingRequests = await DossierRequest.findAll({
@@ -497,6 +547,11 @@ exports.validateDossier = asyncHandler(async (req, res) => {
       return api.error(res, "Dossier introuvable.", 404);
     }
 
+    if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+      await t.rollback();
+      return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
+    }
+
     let dossierData = await DossierData.findOne({
       where: { dossier_id: dossierId },
       transaction: t,
@@ -511,7 +566,7 @@ exports.validateDossier = asyncHandler(async (req, res) => {
       );
     }
 
-    // Bascule FSM vers DELIVERED & Validation Consultant
+    // Bascule FSM vers DELIVERED & Validation
     dossier.status = "DELIVERED";
     dossier.current_step_progress = 4;
     await dossier.save({ transaction: t });
