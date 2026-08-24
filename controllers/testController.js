@@ -1,5 +1,5 @@
 const { Op, fn, col, where, literal } = require("sequelize");
-const Personne = require("../models/Personne");
+const User = require("../models/User");
 const TestElegibilite = require("../models/TestElegibilite");
 const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
@@ -30,24 +30,46 @@ exports.verifierElegibilite = asyncHandler(async (req, res) => {
   }
 });
 
-// Définitions des fonctions
+// Obtenir les tests par ID Utilisateur / Client
 exports.getTestsByPersonneId = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const tests = await TestElegibilite.findAll({
-    where: { personneId: id },
-    include: [{ model: Personne, as: "personne" }],
+    where: {
+      [Op.or]: [
+        { client_id: id },
+        { personneId: id },
+      ],
+    },
+    include: [{ model: User, as: "client" }],
     order: [["createdAt", "DESC"]],
   });
 
   if (!tests || tests.length === 0) {
-    return api.error(res, "Aucun test trouvé pour cette personne.", 404);
+    return api.error(res, "Aucun test trouvé pour cet utilisateur.", 404);
   }
 
-  return api.ok(res, { tests });
+  const formatted = tests.map((t) => {
+    const json = t.toJSON ? t.toJSON() : t;
+    const clientUser = json.client || {};
+    return {
+      ...json,
+      _id: String(json.id),
+      personne: {
+        _id: String(clientUser.id || id),
+        applicantType: clientUser.applicantType,
+        nom: clientUser.nom,
+        prenom: clientUser.prenom,
+        nomEntreprise: clientUser.nomEntreprise,
+        email: clientUser.email,
+        telephones: clientUser.telephones,
+      },
+    };
+  });
+
+  return api.ok(res, { tests: formatted });
 });
 
 // Liste paginée de tous les tests avec filtres simples
-// Query params: q, applicantType, eligible (true|false), region, page, limit
 exports.getAllTests = asyncHandler(async (req, res) => {
   const {
     q,
@@ -78,8 +100,8 @@ exports.getAllTests = asyncHandler(async (req, res) => {
 
   const include = [
     {
-      model: Personne,
-      as: "personne",
+      model: User,
+      as: "client",
       where: applicantType ? { applicantType } : undefined,
       required: true,
     },
@@ -98,7 +120,6 @@ exports.getAllTests = asyncHandler(async (req, res) => {
     offset: skip,
   });
 
-  // In-memory filter for text and eligibility where clause if needed
   const filtered = data.filter((t) => {
     let ok = true;
     if (eligibilityFilter) {
@@ -109,21 +130,39 @@ exports.getAllTests = asyncHandler(async (req, res) => {
       if (eligible === "false" && !(len === 0)) ok = false;
     }
     if (ok && searchFilter) {
-      const p = t.personne || {};
-      const target = `${p.nom || ""} ${p.prenom || ""} ${
-        p.email || ""
+      const u = t.client || {};
+      const target = `${u.nom || ""} ${u.prenom || ""} ${u.nomEntreprise || ""} ${
+        u.email || ""
       }`.toLowerCase();
       if (!target.includes(searchFilter)) ok = false;
     }
     return ok;
   });
 
+  const formattedTests = filtered.map((t) => {
+    const json = t.toJSON ? t.toJSON() : t;
+    const clientUser = json.client || {};
+    return {
+      ...json,
+      _id: String(json.id),
+      personne: {
+        _id: String(clientUser.id || ""),
+        applicantType: clientUser.applicantType,
+        nom: clientUser.nom,
+        prenom: clientUser.prenom,
+        nomEntreprise: clientUser.nomEntreprise,
+        email: clientUser.email,
+        telephones: clientUser.telephones,
+      },
+    };
+  });
+
   return api.ok(res, {
-    tests: filtered,
+    tests: formattedTests,
     page: pageNum,
     limit: limitNum,
     total,
-    hasMore: skip + filtered.length < total,
+    hasMore: skip + formattedTests.length < total,
   });
 });
 
@@ -144,21 +183,20 @@ exports.updateContactPreference = asyncHandler(async (req, res) => {
   }
 });
 
-// Nouveau: récupérer les numéros existants par email (tous types confondus)
+// Récupérer les numéros existants par email via le modèle User
 exports.getPhonesByEmail = asyncHandler(async (req, res) => {
   const { email } = req.query;
   if (!email || typeof email !== "string") {
     return api.error(res, "Paramètre email manquant", 400);
   }
-  const personnes = await Personne.findAll({ where: { email } });
-  if (!personnes || personnes.length === 0) {
+  const users = await User.findAll({ where: { email } });
+  if (!users || users.length === 0) {
     return api.ok(res, { found: false, telephones: [] });
   }
   const set = new Set();
-  for (const p of personnes) {
-    const arr = Array.isArray(p.telephones) ? p.telephones : [];
+  for (const u of users) {
+    const arr = Array.isArray(u.telephones) ? u.telephones : [];
     for (const ph of arr) set.add(ph);
   }
   return api.ok(res, { found: true, telephones: Array.from(set) });
 });
-

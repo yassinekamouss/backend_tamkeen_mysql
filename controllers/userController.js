@@ -1,5 +1,5 @@
 const { Op, fn, col, where } = require("sequelize");
-const Personne = require("../models/Personne");
+const User = require("../models/User");
 const TestElegibilite = require("../models/TestElegibilite");
 const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
@@ -9,20 +9,19 @@ const { logActivity } = require("../utils/activity");
 const sendEmail = require("../utils/email");
 const { parseTelephones } = require("../services/eligibiliteService");
 
-
-// Obtenir toutes les personnes
+// Obtenir tous les utilisateurs
 exports.getAllUsers = asyncHandler(async (req, res) => {
-  const personnes = await Personne.findAll({
+  const users = await User.findAll({
     include: [
       { model: Admin, as: "consultantAssocie", attributes: ["id", "username"] },
     ],
     order: [["createdAt", "DESC"]],
   });
-  const data = personnes.map((p) => {
-    const plain = p.get ? p.get({ plain: true }) : p;
+  const data = users.map((u) => {
+    const plain = u.get ? u.get({ plain: true }) : u;
     return {
       ...plain,
-      _id: p.id,
+      _id: u.id,
       consultantAssocie: plain.consultantAssocie
         ? { ...plain.consultantAssocie, _id: plain.consultantAssocie.id }
         : null,
@@ -43,9 +42,8 @@ exports.exportUsers = asyncHandler(async (req, res) => {
       filter.consultantAssocieId = adminId;
     }
 
-
-    // Récupérer les personnes
-    const personnes = await Personne.findAll({
+    // Récupérer les utilisateurs
+    const users = await User.findAll({
       where: filter,
       include: [
         {
@@ -56,12 +54,17 @@ exports.exportUsers = asyncHandler(async (req, res) => {
       ],
     });
 
-    // Préparer le filtre des tests
+    const userIds = users.map((u) => u.id);
+
+    // Préparer le filtre des tests (compatibilité client_id / personneId)
     const testFilter = {
-      personneId: { [Op.in]: personnes.map((p) => p.id) },
+      [Op.or]: [
+        { client_id: { [Op.in]: userIds } },
+        { personneId: { [Op.in]: userIds } },
+      ],
     };
 
-    // Si on a reçu un domaine de date (intervalle)
+    // Si on a reçu un intervalle de date
     if (startDate && endDate) {
       const end = new Date(endDate);
       end.setDate(end.getDate() + 1);
@@ -72,10 +75,11 @@ exports.exportUsers = asyncHandler(async (req, res) => {
     // Charger les tests liés avec le filtre date
     const tests = await TestElegibilite.findAll({ where: testFilter });
 
-    // Associer chaque test à sa personne
+    // Associer chaque test à son utilisateur
     const testsMap = {};
     tests.forEach((t) => {
-      testsMap[String(t.personneId)] = t;
+      const cid = t.client_id || t.personneId;
+      if (cid) testsMap[String(cid)] = t;
     });
 
     // Création Excel
@@ -98,7 +102,6 @@ exports.exportUsers = asyncHandler(async (req, res) => {
       { header: "montant_investissement", key: "montant_investissement", width: 25 },
       { header: "veux être contacté", key: "wannaBeContacted", width: 25 },
       { header: "chiffre_affaires_max", key: "chiffre_affaires_max", width: 25 },
-      // { header: "est_eligible", key: "est_eligible", width: 15 },
       { header: "date_du_test", key: "date_du_test", width: 20 },
     ];
 
@@ -121,22 +124,21 @@ exports.exportUsers = asyncHandler(async (req, res) => {
 
     // Remplir les données : UNE LIGNE PAR TEST
     tests.forEach((test) => {
-      const personne = personnes.find(
-        (p) => String(p.id) === String(test.personneId)
-      );
-      if (!personne) return; // sécurité
+      const cid = test.client_id || test.personneId;
+      const user = users.find((u) => String(u.id) === String(cid));
+      if (!user) return; // sécurité
 
       worksheet.addRow({
-        prenom: personne.prenom || "N/A",
-        nom: personne.nom || "N/A",
-        nom_entreprise: personne.nomEntreprise || "N/A",
-        email: personne.email || "N/A",
+        prenom: user.prenom || "N/A",
+        nom: user.nom || "N/A",
+        nom_entreprise: user.nomEntreprise || "N/A",
+        email: user.email || "N/A",
         programmesEligibles: test.programmesEligibles
-          ? test.programmesEligibles.join(", ")
+          ? (Array.isArray(test.programmesEligibles) ? test.programmesEligibles.join(", ") : String(test.programmesEligibles))
           : "N/A",
-        type: personne.applicantType || "N/A",
+        type: user.applicantType || "N/A",
         telephone: (() => {
-          const phones = parseTelephones(personne.telephones);
+          const phones = parseTelephones(user.telephones);
           return phones.length > 0 ? phones.join(", ") : "N/A";
         })(),
         zone: test.region || "N/A",
@@ -146,25 +148,20 @@ exports.exportUsers = asyncHandler(async (req, res) => {
         chiffre_affaires_max: test.chiffreAffaires
           ? formatChiffreAffaires(test.chiffreAffaires)
           : "N/A",
-
-        // Nouveau champ ajouté
         montant_investissement: test.montantInvestissement || "N/A",
         wannaBeContacted: test.wannaBeContacted ? "OUI" : "NON",
-
-        // est_eligible: test.programmesEligibles?.length > 0 ? 1 : 0,
         date_du_test: test.createdAt
           ? new Date(test.createdAt).toLocaleDateString("fr-FR")
           : "N/A",
       });
     });
 
-    // Appliquer style sur les données (bordures + alignement + N/A + zebra)
+    // Appliquer style sur les données
     worksheet.eachRow((row, rowNumber) => {
-      if (rowNumber === 1) return; // on saute l'entête
+      if (rowNumber === 1) return;
 
-      const isEvenRow = rowNumber % 2 === 0; // pour alterner les couleurs
+      const isEvenRow = rowNumber % 2 === 0;
       row.eachCell((cell) => {
-        // Bordure et alignement
         cell.alignment = { vertical: "middle", horizontal: "center" };
         cell.border = {
           top: { style: "thin" },
@@ -173,45 +170,35 @@ exports.exportUsers = asyncHandler(async (req, res) => {
           right: { style: "thin" },
         };
 
-        // Zebra stripe
         cell.fill = {
           type: "pattern",
           pattern: "solid",
-          fgColor: { argb: isEvenRow ? "FFF2F2F2" : "FFFFFFFF" }, // gris clair / blanc
+          fgColor: { argb: isEvenRow ? "FFF2F2F2" : "FFFFFFFF" },
         };
 
-        // Style spécial pour N/A
         if (cell.value === "N/A") {
-          cell.font = { bold: true, color: { argb: "FF666666" } }; // texte gris foncé gras
+          cell.font = { bold: true, color: { argb: "FF666666" } };
           cell.fill = {
             type: "pattern",
             pattern: "solid",
-            fgColor: { argb: isEvenRow ? "FFF2F2F2" : "FFFFFFFF" }, // deux tons de gris clair pour alterner
+            fgColor: { argb: isEvenRow ? "FFF2F2F2" : "FFFFFFFF" },
           };
         }
       });
     });
 
-    // Fonctions utilitaires
     function formatChiffreAffaires(ca) {
       if (!ca || typeof ca !== "object" || Object.keys(ca).length === 0) {
         return "N/A";
       }
-
-      // Récupérer toutes les valeurs numériques valides
-      const valeurs = Object.values(ca)
-        .filter((v) => typeof v === "number" && !isNaN(v) && v >= 0);
-
+      const valeurs = Object.values(ca).filter(
+        (v) => typeof v === "number" && !isNaN(v) && v >= 0
+      );
       if (valeurs.length === 0) return "N/A";
-
-      // Calcul du maximum
       const max = Math.max(...valeurs);
-
-
       return max.toString();
     }
 
-    // Envoi du fichier
     res.setHeader(
       "Content-Type",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -226,20 +213,20 @@ exports.exportUsers = asyncHandler(async (req, res) => {
   }
 });
 
-// Obtenir une personne par ID
+// Obtenir un utilisateur par ID
 exports.getUserById = asyncHandler(async (req, res) => {
-  const personne = await Personne.findByPk(req.params.id, {
+  const user = await User.findByPk(req.params.id, {
     include: [
       { model: Admin, as: "consultantAssocie", attributes: ["id", "username"] },
     ],
   });
-  if (!personne) {
-    return res.status(404).json({ message: "Personne non trouvée" });
+  if (!user) {
+    return res.status(404).json({ message: "Utilisateur non trouvé" });
   }
-  const plain = personne.get ? personne.get({ plain: true }) : personne;
+  const plain = user.get ? user.get({ plain: true }) : user;
   return res.status(200).json({
     ...plain,
-    _id: personne.id,
+    _id: user.id,
     consultantAssocie: plain.consultantAssocie
       ? { ...plain.consultantAssocie, _id: plain.consultantAssocie.id }
       : null,
@@ -247,23 +234,22 @@ exports.getUserById = asyncHandler(async (req, res) => {
 });
 
 exports.getUserByconsultant = asyncHandler(async (req, res) => {
-  const personnes = await Personne.findAll({
+  const users = await User.findAll({
     where: { consultantAssocieId: req.params.id },
   });
 
-  const data = personnes.map((p) => ({
-    ...p.toJSON(),
-    _id: p.id,
+  const data = users.map((u) => ({
+    ...u.toJSON(),
+    _id: u.id,
   }));
 
   return res.status(200).json(data);
 });
 
-// Mettre à jour une personne
+// Mettre à jour un utilisateur
 exports.updateUser = asyncHandler(async (req, res) => {
   try {
-    const { consultantAssocie, ...rest } = req.body; // consultantAssocie peut être un ID ou un objet {_id, username}
-    // Normaliser le téléphone: accepter soit `telephone` (string), soit `telephones` (array)
+    const { consultantAssocie, ...rest } = req.body;
     const updatePayload = { ...rest };
     if (typeof rest.telephone === "string" && rest.telephone.trim() !== "") {
       updatePayload.telephones = [rest.telephone.trim()];
@@ -274,23 +260,22 @@ exports.updateUser = asyncHandler(async (req, res) => {
         ? consultantAssocie._id
         : consultantAssocie;
 
-    // Vérifier si l'admin existe
     const admin = await Admin.findByPk(consultantAssocieId);
-    if (!admin) {
+    if (!admin && consultantAssocieId) {
       return res.status(404).json({ message: "Consultant (Admin) non trouvé" });
     }
 
-    // Garder l'ancien état pour détecter un changement d'état
-    const previous = await Personne.findByPk(req.params.id, {
-      attributes: ["etat"],
+    const previous = await User.findByPk(req.params.id, {
+      attributes: ["etat", "consultantAssocieId"],
     });
 
-    // Mettre à jour la personne avec l'état + référence de l'admin
-    await Personne.update(
-      { ...updatePayload, consultantAssocieId: admin.id },
-      { where: { id: req.params.id } }
-    );
-    const updated = await Personne.findByPk(req.params.id, {
+    const updateData = { ...updatePayload };
+    if (admin) {
+      updateData.consultantAssocieId = admin.id;
+    }
+
+    await User.update(updateData, { where: { id: req.params.id } });
+    const updated = await User.findByPk(req.params.id, {
       include: [
         {
           model: Admin,
@@ -301,7 +286,7 @@ exports.updateUser = asyncHandler(async (req, res) => {
     });
 
     if (!updated) {
-      return res.status(404).json({ message: "Personne non trouvée" });
+      return res.status(404).json({ message: "Utilisateur non trouvé" });
     }
 
     // Émettre un événement temps réel aux admins si l'état a changé
@@ -313,9 +298,9 @@ exports.updateUser = asyncHandler(async (req, res) => {
           etat: updated.etat,
           consultantAssocie: updated.consultantAssocie
             ? {
-              _id: String(updated.consultantAssocie.id),
-              username: updated.consultantAssocie.username,
-            }
+                _id: String(updated.consultantAssocie.id),
+                username: updated.consultantAssocie.username,
+              }
             : null,
           applicantType: updated.applicantType,
           nom: updated.nom,
@@ -330,7 +315,6 @@ exports.updateUser = asyncHandler(async (req, res) => {
         });
       }
     } catch (emitErr) {
-      // Ne pas bloquer la réponse HTTP si l'émission échoue
       console.error("Socket emit error (user:updated):", emitErr);
     }
 
@@ -344,17 +328,16 @@ exports.updateUser = asyncHandler(async (req, res) => {
         await logActivity(req, {
           type: "user_updated",
           title: "Utilisateur mis à jour",
-          message: `${name || "Utilisateur"} • état: ${previous.etat} → ${updated.etat
-            }`,
+          message: `${name || "Utilisateur"} • état: ${previous.etat} → ${updated.etat}`,
           entity: { kind: "user", id: String(updated.id) },
           meta: {
             from: previous.etat,
             to: updated.etat,
             consultantAssocie: updated.consultantAssocie
               ? {
-                _id: String(updated.consultantAssocie.id),
-                username: updated.consultantAssocie.username,
-              }
+                  _id: String(updated.consultantAssocie.id),
+                  username: updated.consultantAssocie.username,
+                }
               : null,
           },
           actor: req.admin || null,
@@ -400,7 +383,7 @@ exports.updateUser = asyncHandler(async (req, res) => {
               <div style="border-top:1px solid #e2e8f0;margin-top:32px;padding-top:24px;text-align:center;">
                 <img src="${process.env.FRONTEND_ORIGIN}/tamkeen.png" alt="Tamkeen Center"
                      width="120" style="display:block;margin:0 auto 14px;" />
-                <p style="font-weight:600;font-size:16px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen</p>
+                <p style="font-weight:600;font-size:16px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen centre</p>
                 <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">Centre d'accompagnement & développement</p>
               </div>
 
@@ -422,7 +405,6 @@ exports.updateUser = asyncHandler(async (req, res) => {
         ? { ...updated.consultantAssocie.toJSON(), _id: updated.consultantAssocie.id }
         : null,
     });
-
   } catch (error) {
     console.error(error);
     res
@@ -430,20 +412,3 @@ exports.updateUser = asyncHandler(async (req, res) => {
       .json({ message: "Erreur lors de la mise à jour de l'utilisateur" });
   }
 });
-
-// Supprimer une personne
-/*
-exports.deleteUser = async (req, res) => {
-  try {
-    const deleted = await Personne.findByIdAndDelete(req.params.id);
-    if (!deleted) {
-      return res.status(404).json({ message: "Personne non trouvée" });
-    }
-    res.json({ message: "Personne supprimée avec succès" });
-  } catch (err) {
-    res.status(500).json({ message: "Erreur lors de la suppression", error: err.message });
-  }
-};
-
-
-*/

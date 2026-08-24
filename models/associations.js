@@ -12,6 +12,18 @@ const News = require("./News");
 const Partenaires = require("./Partenaires");
 const AgentConversation = require("./AgentConversation");
 
+const Admin = require("./Admin");
+
+// User <-> Admin (Consultant Associé)
+User.belongsTo(Admin, {
+  as: "consultantAssocie",
+  foreignKey: "consultantAssocieId",
+});
+Admin.hasMany(User, {
+  as: "candidats",
+  foreignKey: "consultantAssocieId",
+});
+
 // User <-> Dossier (Client)
 User.hasMany(Dossier, {
   as: "dossiers",
@@ -39,6 +51,14 @@ User.hasMany(TestElegibilite, {
 });
 TestElegibilite.belongsTo(User, {
   as: "client",
+  foreignKey: "client_id",
+});
+TestElegibilite.belongsTo(User, {
+  as: "personne",
+  foreignKey: "client_id",
+});
+TestElegibilite.belongsTo(User, {
+  as: "user",
   foreignKey: "client_id",
 });
 

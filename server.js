@@ -11,6 +11,7 @@ const jwt = require("jsonwebtoken");
 const { sequelize, connectDB } = require("./config/db");
 require("./models/associations");
 require("./models/Admin");
+require("./models/User");
 require("./models/Personne");
 require("./models/Program");
 require("./models/TestElegibilite");

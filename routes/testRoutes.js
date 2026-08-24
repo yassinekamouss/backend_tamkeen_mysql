@@ -25,6 +25,7 @@ router.post(
   verifierElegibilite
 );
 router.get("/eligibilite/personne/:id", testController.getTestsByPersonneId);
+router.get("/eligibilite/user/:id", testController.getTestsByPersonneId);
 // Liste globale des tests avec filtres/pagination
 router.get("/eligibilite", testController.getAllTests);
 
