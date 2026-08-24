@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Rapport du Projet d'Investissement</title>
+  <style>
+    @page { 
+      size: A4; 
+      margin: 15mm 20mm; 
+    }
+    
+    body { 
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
+      color: #1f2937; 
+      line-height: 1.4; 
+      font-size: 10.5pt;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* SAUT DE PAGE OBLIGATOIRE */
+    .page-break { 
+      page-break-after: always; 
+      break-after: page;
+    }
+
+    /* ================= PAGE DE GARDE (PAGE 1) ================= */
+    .cover-page {
+      height: 92vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-sizing: border-box;
+      padding: 20px 0;
+    }
+
+    .cover-top {
+      text-align: center;
+      border-bottom: 3px solid #1e3a8a;
+      padding-bottom: 25px;
+    }
+
+    .cover-top h3 {
+      color: #64748b;
+      font-size: 13pt;
+      letter-spacing: 2px;
+      margin: 0 0 10px 0;
+      text-transform: uppercase;
+    }
+
+    .cover-top h1 {
+      color: #1e3a8a;
+      font-size: 24pt;
+      font-weight: 800;
+      line-height: 1.2;
+      margin: 0 0 15px 0;
+      text-transform: uppercase;
+    }
+
+    .cover-top h2 {
+      color: #0d9488;
+      font-size: 13pt;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .cover-middle {
+      background-color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 6px solid #1e3a8a;
+      padding: 30px;
+      border-radius: 6px;
+      margin: 40px 0;
+    }
+
+    .cover-middle h4 {
+      margin: 0 0 20px 0;
+      color: #1e3a8a;
+      font-size: 13pt;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .cover-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 15px 30px;
+      font-size: 11pt;
+    }
+
+    .cover-grid-item {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cover-grid-item span.label {
+      color: #64748b;
+      font-size: 9.5pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .cover-grid-item span.value {
+      color: #0f172a;
+      font-weight: bold;
+      font-size: 11.5pt;
+    }
+
+    .cover-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 20px;
+      font-size: 9pt;
+      color: #64748b;
+    }
+
+    /* ================= CORPS DU RAPPORT (PAGES SUIVANTES) ================= */
+    .section-title { 
+      background-color: #1e3a8a; 
+      color: white; 
+      padding: 7px 12px; 
+      font-size: 11.5pt; 
+      font-weight: bold; 
+      margin-top: 20px; 
+      margin-bottom: 12px; 
+      border-radius: 4px; 
+      text-transform: uppercase; 
+    }
+
+    .subsection-title { 
+      color: #1e3a8a; 
+      font-size: 10.5pt; 
+      font-weight: bold; 
+      border-bottom: 1.5px solid #cbd5e1; 
+      padding-bottom: 3px; 
+      margin-top: 15px; 
+      margin-bottom: 8px; 
+    }
+
+    table { 
+      width: 100%; 
+      border-collapse: collapse; 
+      margin-bottom: 15px; 
+      font-size: 9pt; 
+    }
+
+    th, td { 
+      border: 1px solid #cbd5e1; 
+      padding: 5px 8px; 
+      text-align: left; 
+    }
+
+    th { 
+      background-color: #f1f5f9; 
+      color: #1e293b; 
+      font-weight: bold; 
+    }
+
+    .text-right { text-align: right; }
+    .text-center { text-align: center; }
+    .font-bold { font-weight: bold; }
+    .total-row { background-color: #e2e8f0; font-weight: bold; }
+    .data-label { font-weight: bold; color: #475569; width: 35%; background-color: #f8fafc; }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== PAGE 1 : COUVERTURE ==================== -->
+  <div class="cover-page">
+    <div class="cover-top">
+      <h3>Dossier de Candidature</h3>
+      <h1>Présentation du Projet d'Investissement</h1>
+      <h2>Dispositif de Soutien Spécifique aux TPME<br>Charte d'Investissement du Royaume du Maroc</h2>
+    </div>
+
+    <div class="cover-middle">
+      <h4>Société Bénéficiaire</h4>
+      <div class="cover-grid">
+        <div class="cover-grid-item">
+          <span class="label">Raison Sociale</span>
+          <span class="value">{{presentation_generale.entreprise.nom}}</span>
+        </div>
+        <div class="cover-grid-item">
+          <span class="label">Identifiant Commun de l'Entreprise (ICE)</span>
+          <span class="value">{{presentation_generale.entreprise.ice}}</span>
+        </div>
+        <div class="cover-grid-item">
+          <span class="label">Registre du Commerce (RC)</span>
+          <span class="value">{{presentation_generale.entreprise.rc}}</span>
+        </div>
+        <div class="cover-grid-item">
+          <span class="label">Montant Global d'Investissement</span>
+          <span class="value">{{programme_investissement.total_mad}} MAD</span>
+        </div>
+        <div class="cover-grid-item" style="grid-column: span 2;">
+          <span class="label">Localisation du Projet</span>
+          <span class="value">{{presentation_generale.projet.lieu_realisation}} ({{presentation_generale.projet.region}})</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cover-footer">
+      <div>Plateforme Digitale masubvention.ma</div>
+      <div>Tamkeen Centers © 2026</div>
+    </div>
+  </div>
+
+  <!-- SAUT DE PAGE STRICT -->
+  <div class="page-break"></div>
+
+  <!-- ==================== PAGES SUIVANTES : CONTENU DU RAPPORT ==================== -->
+  
+  <!-- 1. PRÉSENTATION GÉNÉRALE -->
+  <div class="section-title">1. Présentation Générale</div>
+  
+  <div class="subsection-title">I. Présentation de l'Entreprise</div>
+  <table>
+    <tr><td class="data-label">Raison sociale</td><td>{{presentation_generale.entreprise.nom}}</td></tr>
+    <tr><td class="data-label">Forme juridique</td><td>{{presentation_generale.entreprise.forme_juridique}}</td></tr>
+    <tr><td class="data-label">Date de création</td><td>{{presentation_generale.entreprise.date_creation}}</td></tr>
+    <tr><td class="data-label">Branche d'activité</td><td>{{presentation_generale.entreprise.branche_activite}}</td></tr>
+    <tr><td class="data-label">Activité détaillée & services</td><td>{{presentation_generale.entreprise.activite_detaillee}}</td></tr>
+    <tr><td class="data-label">Capital social</td><td>{{presentation_generale.entreprise.capital_social}} MAD</td></tr>
+    <tr><td class="data-label">Actionnaires</td><td>{{presentation_generale.entreprise.actionnaires}}</td></tr>
+    <tr><td class="data-label">N° RC / ICE / CNSS / IF</td><td>RC: {{presentation_generale.entreprise.rc}} | ICE: {{presentation_generale.entreprise.ice}} | IF: {{presentation_generale.entreprise.identifiant_fiscal}} | CNSS: {{presentation_generale.entreprise.cnss}}</td></tr>
+    <tr><td class="data-label">Représentant légal & contact</td><td>{{presentation_generale.entreprise.representant_legal}}</td></tr>
+    <tr><td class="data-label">Adresse du siège social</td><td>{{presentation_generale.entreprise.adresse_siege}}</td></tr>
+    <tr><td class="data-label">CA des 3 derniers exercices</td><td>2023: {{presentation_generale.entreprise.ca_historique.ca_2023}} MAD | 2024: {{presentation_generale.entreprise.ca_historique.ca_2024}} MAD | 2025: {{presentation_generale.entreprise.ca_historique.ca_2025}} MAD</td></tr>
+  </table>
+
+  <div class="subsection-title">II. Présentation du Projet d'Investissement</div>
+  <table>
+    <tr><td class="data-label">Description du projet</td><td>{{presentation_generale.projet.description}}</td></tr>
+    <tr><td class="data-label">Lieu de réalisation</td><td>{{presentation_generale.projet.lieu_realisation}} ({{presentation_generale.projet.region}})</td></tr>
+    <tr><td class="data-label">Information terrain / Bail</td><td>{{presentation_generale.projet.info_terrain}}</td></tr>
+    <tr><td class="data-label">Montant d'investissement prévisionnel</td><td>{{programme_investissement.total_mad}} MAD</td></tr>
+    <tr><td class="data-label">Mode de financement & Apport</td><td>{{presentation_generale.projet.mode_financement}}</td></tr>
+    <tr><td class="data-label">Banque partenaire</td><td>{{presentation_generale.projet.banque_partenaire}}</td></tr>
+  </table>
+
+  <div class="subsection-title">III. Impacts du Projet d'Investissement</div>
+  <table>
+    <tr><td class="data-label">Emplois directs à créer</td><td>{{impacts_socio_economiques.emplois_directs}}</td></tr>
+    <tr><td class="data-label">Emplois indirects à créer</td><td>{{impacts_socio_economiques.emplois_indirects}}</td></tr>
+    <tr><td class="data-label">Rôle dans le développement régional</td><td>{{impacts_socio_economiques.role_regional}}</td></tr>
+    <tr><td class="data-label">Rôle sur la balance commerciale</td><td>{{impacts_socio_economiques.role_balance_commerciale}}</td></tr>
+  </table>
+
+  <!-- 2. PROGRAMME D'INVESTISSEMENT -->
+  <div class="section-title">2. Programme d'Investissement</div>
+  
+  <div class="subsection-title">A. Programme d'Investissement par Rubrique</div>
+  <table>
+    <thead>
+      <tr><th>Rubriques d'investissement</th><th class="text-right">Coût HT (MAD)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Frais d'études & ingénierie</td><td class="text-right">{{programme_investissement.rubriques.frais_etudes}}</td></tr>
+      <tr><td>Foncier / Location bâtiment (Bail)</td><td class="text-right">{{programme_investissement.rubriques.foncier_loyer}}</td></tr>
+      <tr><td>Constructions & Aménagements</td><td class="text-right">{{programme_investissement.rubriques.amenagements}}</td></tr>
+      <tr><td>Biens d'équipement & Matériels</td><td class="text-right">{{programme_investissement.rubriques.equipements}}</td></tr>
+      <tr><td>Autres rubriques d'investissement</td><td class="text-right">{{programme_investissement.rubriques.autres}}</td></tr>
+      <tr class="total-row"><td>MONTANT D'INVESTISSEMENT TOTAL</td><td class="text-right">{{programme_investissement.total_mad}} MAD</td></tr>
+    </tbody>
+  </table>
+
+  <!-- 3. CPC PRÉVISIONNEL -->
+  <div class="section-title">3. Compte de Produits et de Charges Prévisionnel (CPC)</div>
+  <table>
+    <thead>
+      <tr>
+        <th>CPC (En kMAD)</th>
+        <th class="text-center">2026</th>
+        <th class="text-center">2027</th>
+        <th class="text-center">2028</th>
+        <th class="text-center">2029</th>
+        <th class="text-center">2030</th>
+        <th class="text-center">2031</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Chiffre d'affaires</td><td class="text-right">{{cpc.ca.2026}}</td><td class="text-right">{{cpc.ca.2027}}</td><td class="text-right">{{cpc.ca.2028}}</td><td class="text-right">{{cpc.ca.2029}}</td><td class="text-right">{{cpc.ca.2030}}</td><td class="text-right">{{cpc.ca.2031}}</td></tr>
+      <tr><td>Achats consommés de matières & fournitures</td><td class="text-right">{{cpc.achats.2026}}</td><td class="text-right">{{cpc.achats.2027}}</td><td class="text-right">{{cpc.achats.2028}}</td><td class="text-right">{{cpc.achats.2029}}</td><td class="text-right">{{cpc.achats.2030}}</td><td class="text-right">{{cpc.achats.2031}}</td></tr>
+      <tr><td>Autres charges externes</td><td class="text-right">{{cpc.charges_externes.2026}}</td><td class="text-right">{{cpc.charges_externes.2027}}</td><td class="text-right">{{cpc.charges_externes.2028}}</td><td class="text-right">{{cpc.charges_externes.2029}}</td><td class="text-right">{{cpc.charges_externes.2030}}</td><td class="text-right">{{cpc.charges_externes.2031}}</td></tr>
+      <tr><td>Charges de personnel</td><td class="text-right">{{cpc.personnel.2026}}</td><td class="text-right">{{cpc.personnel.2027}}</td><td class="text-right">{{cpc.personnel.2028}}</td><td class="text-right">{{cpc.personnel.2029}}</td><td class="text-right">{{cpc.personnel.2030}}</td><td class="text-right">{{cpc.personnel.2031}}</td></tr>
+      <tr class="font-bold"><td>Résultat d'Exploitation</td><td class="text-right">{{cpc.resultat_exploitation.2026}}</td><td class="text-right">{{cpc.resultat_exploitation.2027}}</td><td class="text-right">{{cpc.resultat_exploitation.2028}}</td><td class="text-right">{{cpc.resultat_exploitation.2029}}</td><td class="text-right">{{cpc.resultat_exploitation.2030}}</td><td class="text-right">{{cpc.resultat_exploitation.2031}}</td></tr>
+      <tr class="total-row"><td>RÉSULTAT NET</td><td class="text-right">{{cpc.resultat_net.2026}}</td><td class="text-right">{{cpc.resultat_net.2027}}</td><td class="text-right">{{cpc.resultat_net.2028}}</td><td class="text-right">{{cpc.resultat_net.2029}}</td><td class="text-right">{{cpc.resultat_net.2030}}</td><td class="text-right">{{cpc.resultat_net.2031}}</td></tr>
+    </tbody>
+  </table>
+
+  <!-- 4. IMPACTS SOCIO-ÉCONOMIQUES -->
+  <div class="section-title">4. Impacts Socio-Économiques Prévisionnels</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Indicateurs</th>
+        <th class="text-center">2026</th>
+        <th class="text-center">2027</th>
+        <th class="text-center">2028</th>
+        <th class="text-center">2029</th>
+        <th class="text-center">2030</th>
+        <th class="text-center">2031</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Emplois stables directs créés</td><td class="text-center">{{impacts_socio_economiques.directs.2026}}</td><td class="text-center">{{impacts_socio_economiques.directs.2027}}</td><td class="text-center">{{impacts_socio_economiques.directs.2028}}</td><td class="text-center">{{impacts_socio_economiques.directs.2029}}</td><td class="text-center">{{impacts_socio_economiques.directs.2030}}</td><td class="text-center">{{impacts_socio_economiques.directs.2031}}</td></tr>
+      <tr><td>Emplois indirects créés</td><td class="text-center">{{impacts_socio_economiques.indirects.2026}}</td><td class="text-center">{{impacts_socio_economiques.indirects.2027}}</td><td class="text-center">{{impacts_socio_economiques.indirects.2028}}</td><td class="text-center">{{impacts_socio_economiques.indirects.2029}}</td><td class="text-center">{{impacts_socio_economiques.indirects.2030}}</td><td class="text-center">{{impacts_socio_economiques.indirects.2031}}</td></tr>
+    </tbody>
+  </table>
+
+</body>
+</html>
