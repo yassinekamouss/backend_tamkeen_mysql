@@ -84,33 +84,54 @@ exports.getAllTests = asyncHandler(async (req, res) => {
   const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
   const skip = (pageNum - 1) * limitNum;
 
-  const whereClause = {};
-  if (region) whereClause.region = region;
+  const whereCombined = {};
+  if (region) whereCombined.region = region;
 
-  let eligibilityFilter = null;
   if (eligible === "true") {
-    eligibilityFilter = literal(
-      "JSON_LENGTH(`TestElegibilite`.`programmesEligibles`) > 0"
+    whereCombined[Op.and] = whereCombined[Op.and] || [];
+    whereCombined[Op.and].push(
+      where(literal("JSON_LENGTH(`TestElegibilite`.`programmesEligibles`)"), '>', 0)
     );
   } else if (eligible === "false") {
-    eligibilityFilter = literal(
-      "JSON_LENGTH(`TestElegibilite`.`programmesEligibles`) = 0"
+    whereCombined[Op.and] = whereCombined[Op.and] || [];
+    whereCombined[Op.and].push(
+      where(literal("JSON_LENGTH(`TestElegibilite`.`programmesEligibles`)"), '=', 0)
     );
+  }
+
+  const clientWhere = {};
+  if (applicantType) {
+    clientWhere.applicantType = applicantType;
+  }
+
+  const searchFilter =
+    q && typeof q === "string" && q.trim().length > 0
+      ? q.trim().toLowerCase()
+      : null;
+
+  if (searchFilter) {
+    clientWhere[Op.and] = clientWhere[Op.and] || [];
+    const searchWords = searchFilter.split(/\s+/);
+    searchWords.forEach(word => {
+      clientWhere[Op.and].push({
+        [Op.or]: [
+          { nom: { [Op.substring]: word } },
+          { prenom: { [Op.substring]: word } },
+          { nomEntreprise: { [Op.substring]: word } },
+          { email: { [Op.substring]: word } },
+        ]
+      });
+    });
   }
 
   const include = [
     {
       model: User,
       as: "client",
-      where: applicantType ? { applicantType } : undefined,
+      where: Object.keys(clientWhere).length > 0 ? clientWhere : undefined,
       required: true,
     },
   ];
-  const whereCombined = { ...whereClause };
-  const searchFilter =
-    q && typeof q === "string" && q.trim().length > 0
-      ? q.trim().toLowerCase()
-      : null;
 
   const { rows: data, count: total } = await TestElegibilite.findAndCountAll({
     where: whereCombined,
@@ -118,28 +139,10 @@ exports.getAllTests = asyncHandler(async (req, res) => {
     order: [["createdAt", "DESC"]],
     limit: limitNum,
     offset: skip,
+    subQuery: false, // Ensures include conditions don't break pagination in some MySQL versions
   });
 
-  const filtered = data.filter((t) => {
-    let ok = true;
-    if (eligibilityFilter) {
-      const len = Array.isArray(t.programmesEligibles)
-        ? t.programmesEligibles.length
-        : 0;
-      if (eligible === "true" && !(len > 0)) ok = false;
-      if (eligible === "false" && !(len === 0)) ok = false;
-    }
-    if (ok && searchFilter) {
-      const u = t.client || {};
-      const target = `${u.nom || ""} ${u.prenom || ""} ${u.nomEntreprise || ""} ${
-        u.email || ""
-      }`.toLowerCase();
-      if (!target.includes(searchFilter)) ok = false;
-    }
-    return ok;
-  });
-
-  const formattedTests = filtered.map((t) => {
+  const formattedTests = data.map((t) => {
     const json = t.toJSON ? t.toJSON() : t;
     const clientUser = json.client || {};
     return {

@@ -4,13 +4,8 @@ const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
 const { logActivity } = require("../utils/activity");
 
-// Add filesystem utilities and base upload path for programs
-const fs = require("fs");
-const path = require("path");
-const BASE_UPLOAD_PATH =
-  process.env.NODE_ENV === "production"
-    ? path.join(__dirname, "../../public_html/uploads/programs")
-    : path.join(__dirname, "../uploads/programs");
+// Add file manager utility for programs
+const fileManager = require("../utils/fileManager");
 
 const PROGRAM_ALLOWED_FIELDS = [
   "name", "description", "isActive", "DateDebut", "DateFin", "link", "criteres",
@@ -90,38 +85,13 @@ exports.deleteProgram = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const deletedProgram = await Program.findByPk(id);
   if (deletedProgram) {
-    // Determine if hero image is a local uploaded file and get its filename
-    let oldFilenameToDelete = null;
-    try {
-      const imageUrl =
-        deletedProgram.hero && deletedProgram.hero.image
-          ? String(deletedProgram.hero.image)
-          : "";
-      const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
-      if (imageUrl) {
-        if (imageUrl.startsWith(hostPrefix) || imageUrl.includes("/uploads/programs/")) {
-          oldFilenameToDelete = imageUrl.split("/").pop();
-        } else if (!imageUrl.includes('/')) {
-          // valeur stockée comme filename
-          oldFilenameToDelete = imageUrl;
-        }
-      }
-    } catch (e) {
-      // ignore parsing errors
-    }
-
+    const imageUrl = deletedProgram.hero && deletedProgram.hero.image ? deletedProgram.hero.image : "";
+    
     await Program.destroy({ where: { id } });
 
     // Delete the old local file if applicable (best-effort)
-    if (oldFilenameToDelete) {
-      const oldFilePath = path.join(BASE_UPLOAD_PATH, oldFilenameToDelete);
-      fs.unlink(oldFilePath, (err) => {
-        if (err) {
-          console.error(`Erreur lors de la suppression du fichier du programme: ${oldFilePath}`, err);
-        } else {
-          console.log(`Fichier de programme supprimé: ${oldFilePath}`);
-        }
-      });
+    if (imageUrl) {
+      fileManager.deleteProgramImageAsync(req, imageUrl);
     }
   }
   if (!deletedProgram) {
@@ -180,21 +150,11 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
   // Convertir isHero en boolean
   const isHero = req.body.isHero === "true" || req.body.isHero === true;
 
-  let oldFilenameToDelete = null;
+  let imageUrlToDelete = null;
 
   if (!isHero) {
-    // If we are unsetting hero, delete previous local image (if any)
-    try {
-      const prevImage =
-        program.hero && program.hero.image ? String(program.hero.image) : "";
-      const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
-      if (
-        prevImage &&
-        (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/"))
-      ) {
-        oldFilenameToDelete = prevImage.split("/").pop();
-      }
-    } catch (e) { }
+    // If we are unsetting hero, schedule deletion of previous local image (if any)
+    imageUrlToDelete = program.hero && program.hero.image ? program.hero.image : null;
     program.hero = {
       isHero: false,
       image: "",
@@ -209,36 +169,12 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
     // Prepare new image URL
     let imageUrl = req.body.image || "";
 
-    // If a new file is uploaded, store its filename and schedule deletion of previous local file
+    // If a new file is uploaded or cleared, schedule deletion of previous local file
     if (req.file) {
-      const fileName = req.file.filename;
-      imageUrl = fileName;
-
-      try {
-        const prevImage =
-          program.hero && program.hero.image ? String(program.hero.image) : "";
-        const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
-        if (prevImage) {
-          if (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/")) {
-            oldFilenameToDelete = prevImage.split("/").pop();
-          } else if (!prevImage.includes('/')) {
-            oldFilenameToDelete = prevImage;
-          }
-        }
-      } catch (e) { }
+      imageUrl = req.file.filename;
+      imageUrlToDelete = program.hero && program.hero.image ? program.hero.image : null;
     } else if (req.body.image === "") {
-      // If client explicitly cleared the image field, schedule deletion of previous local file
-      try {
-        const prevImage =
-          program.hero && program.hero.image ? String(program.hero.image) : "";
-        const hostPrefix = `${req.protocol}://${req.get("host")}/uploads/programs/`;
-        if (
-          prevImage &&
-          (prevImage.startsWith(hostPrefix) || prevImage.includes("/uploads/programs/") || !prevImage.includes('/'))
-        ) {
-          oldFilenameToDelete = prevImage.split("/").pop();
-        }
-      } catch (e) { }
+      imageUrlToDelete = program.hero && program.hero.image ? program.hero.image : null;
       imageUrl = "";
     } else {
       // Keep provided URL or existing one. If it's a URL, keep only filename.
@@ -265,15 +201,8 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
   await program.save();
 
   // After saving, delete the old physical file if we scheduled one
-  if (oldFilenameToDelete) {
-    const oldFilePath = path.join(BASE_UPLOAD_PATH, oldFilenameToDelete);
-    fs.unlink(oldFilePath, (err) => {
-      if (err) {
-        console.error(`Erreur lors de la suppression de l'ancien fichier program hero: ${oldFilePath}`, err);
-      } else {
-        console.log(`Ancien fichier program hero supprimé: ${oldFilePath}`);
-      }
-    });
+  if (imageUrlToDelete) {
+    fileManager.deleteProgramImageAsync(req, imageUrlToDelete);
   }
 
   return api.ok(res, {
