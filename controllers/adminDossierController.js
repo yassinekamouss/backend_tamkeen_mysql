@@ -11,6 +11,7 @@ const Document = require("../models/Document");
 const DocumentRequirement = require("../models/DocumentRequirement");
 const DossierData = require("../models/DossierData");
 const DossierRequest = require("../models/DossierRequest");
+const Admin = require("../models/Admin");
 const RequestMessage = require("../models/RequestMessage");
 
 const api = require("../utils/apiResponse");
@@ -45,7 +46,7 @@ exports.getDossiers = asyncHandler(async (req, res) => {
     whereClause.plan_type = plan_type;
   }
 
-  if (req.user && req.user.role === "CONSULTANT") {
+  if (req.user && req.user.role === "Consultant") {
     whereClause.consultant_id = req.user.id;
   }
 
@@ -143,7 +144,7 @@ exports.getDossierById = asyncHandler(async (req, res) => {
     return api.error(res, "Dossier introuvable.", 404);
   }
 
-  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+  if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
     return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
   }
 
@@ -171,7 +172,7 @@ exports.renderDossierReport = asyncHandler(async (req, res) => {
     );
   }
 
-  if (dossierData.dossier && req.user && req.user.role === "CONSULTANT" && String(dossierData.dossier.consultant_id) !== String(req.user.id)) {
+  if (dossierData.dossier && req.user && req.user.role === "Consultant" && String(dossierData.dossier.consultant_id) !== String(req.user.id)) {
     return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
   }
 
@@ -207,7 +208,7 @@ exports.generatePdfReport = asyncHandler(async (req, res) => {
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) return api.error(res, "Dossier introuvable.", 404);
 
-  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+  if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
     return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
   }
 
@@ -287,7 +288,7 @@ exports.updateDossierData = asyncHandler(async (req, res) => {
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) return api.error(res, "Dossier introuvable.", 404);
 
-  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+  if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
     return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
   }
 
@@ -341,7 +342,7 @@ exports.createDossierRequest = asyncHandler(async (req, res) => {
     return res.status(404).json({ success: false, message: "Dossier non trouvé." });
   }
 
-  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+  if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
     return res.status(403).json({ success: false, message: "Accès refusé : ce dossier ne vous est pas assigné." });
   }
 
@@ -382,7 +383,7 @@ exports.replyToRequest = asyncHandler(async (req, res) => {
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) return res.status(404).json({ success: false, message: "Dossier introuvable." });
 
-  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+  if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
     return res.status(403).json({ success: false, message: "Accès refusé : ce dossier ne vous est pas assigné." });
   }
 
@@ -412,7 +413,7 @@ exports.resolveRequest = asyncHandler(async (req, res) => {
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) return res.status(404).json({ success: false, message: "Dossier introuvable." });
 
-  if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+  if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
     return res.status(403).json({ success: false, message: "Accès refusé : ce dossier ne vous est pas assigné." });
   }
 
@@ -446,7 +447,7 @@ exports.returnToClient = asyncHandler(async (req, res) => {
       return api.error(res, "Dossier introuvable.", 404);
     }
 
-    if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+    if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
       await t.rollback();
       return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
     }
@@ -547,7 +548,7 @@ exports.validateDossier = asyncHandler(async (req, res) => {
       return api.error(res, "Dossier introuvable.", 404);
     }
 
-    if (req.user && req.user.role === "CONSULTANT" && String(dossier.consultant_id) !== String(req.user.id)) {
+    if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
       await t.rollback();
       return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
     }
@@ -618,7 +619,50 @@ exports.validateDossier = asyncHandler(async (req, res) => {
     return api.error(
       res,
       `Échec de la validation du dossier (Email non délivré): ${error.message}`,
-      500
     );
   }
+});
+
+// 8. PUT /api/admin/dossiers/:dossierId/assign : Assigner un consultant au dossier
+exports.assignDossier = asyncHandler(async (req, res) => {
+  const dossierId = parseInt(req.params.dossierId, 10);
+  const { consultant_id } = req.body;
+
+  if (isNaN(dossierId) || dossierId <= 0) {
+    return api.error(res, "ID de dossier invalide.", 400);
+  }
+
+  // Seul un Administrateur peut assigner un consultant
+  if (req.user && req.user.role !== "Administrateur") {
+    return api.error(res, "Accès refusé : Seuls les administrateurs peuvent assigner des dossiers.", 403);
+  }
+
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) return api.error(res, "Dossier introuvable.", 404);
+
+  if (consultant_id) {
+    const consultant = await Admin.findByPk(consultant_id);
+    if (!consultant) return api.error(res, "Consultant introuvable.", 404);
+    if (consultant.role !== "Consultant" && consultant.role !== "Administrateur") {
+       return api.error(res, "L'utilisateur spécifié n'est pas un consultant valide.", 400);
+    }
+    dossier.consultant_id = consultant_id;
+  } else {
+    dossier.consultant_id = null;
+  }
+
+  await dossier.save();
+
+  await logActivity(req, {
+    type: "dossier_assigned",
+    title: "Dossier assigné",
+    message: `Le dossier #${dossierId} a été assigné au consultant #${consultant_id || 'Aucun'}.`,
+    entity: { kind: "dossier", id: String(dossierId) },
+    actor: { id: String(req.user?.id || req.admin?.id), type: req.user?.role || "ADMIN" },
+  });
+
+  return api.ok(res, {
+    message: "Dossier assigné avec succès.",
+    dossier,
+  });
 });

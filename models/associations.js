@@ -26,12 +26,12 @@ Dossier.belongsTo(User, {
   foreignKey: "client_id",
 });
 
-// User <-> Dossier (Consultant)
-User.hasMany(Dossier, {
+// Admin <-> Dossier (Consultant)
+Admin.hasMany(Dossier, {
   as: "assignedDossiers",
   foreignKey: "consultant_id",
 });
-Dossier.belongsTo(User, {
+Dossier.belongsTo(Admin, {
   as: "consultant",
   foreignKey: "consultant_id",
 });

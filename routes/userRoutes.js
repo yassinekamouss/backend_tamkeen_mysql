@@ -5,6 +5,7 @@ const authAdmin = require("../middlewares/authAdmin");
 
 router.get("/", authAdmin, userController.getAllUsers);
 router.get("/export", authAdmin, userController.exportUsers);
+router.get("/consultant/:adminId", authAdmin, userController.getClientsByConsultant);
 router.get("/:id", authAdmin, userController.getUserById);
 router.put("/:id", authAdmin, userController.updateUser);
 

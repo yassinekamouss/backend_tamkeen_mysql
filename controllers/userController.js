@@ -1,6 +1,7 @@
 const { Op, fn, col, where } = require("sequelize");
 const User = require("../models/User");
 const TestElegibilite = require("../models/TestElegibilite");
+const Dossier = require("../models/Dossier");
 const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
 const Admin = require("../models/Admin");
@@ -11,7 +12,13 @@ const { parseTelephones } = require("../services/eligibiliteService");
 
 // Obtenir tous les utilisateurs
 exports.getAllUsers = asyncHandler(async (req, res) => {
+  const { role } = req.query;
+  const where = {};
+  if (role && role === "CLIENT") {
+    where.role = role;
+  }
   const users = await User.findAll({
+    where,
     order: [["createdAt", "DESC"]],
   });
   const data = users.map((u) => {
@@ -21,6 +28,35 @@ exports.getAllUsers = asyncHandler(async (req, res) => {
       _id: u.id,
     };
   });
+  return res.status(200).json(data);
+});
+
+// Obtenir les clients assignés à un consultant (via les dossiers)
+exports.getClientsByConsultant = asyncHandler(async (req, res) => {
+  const adminId = parseInt(req.params.adminId, 10);
+  if (isNaN(adminId) || adminId <= 0) {
+    return api.error(res, "ID de consultant invalide.", 400);
+  }
+
+  const dossiers = await Dossier.findAll({
+    where: { consultant_id: adminId },
+    attributes: ["client_id"],
+  });
+
+  const clientIds = [...new Set(dossiers.map((d) => d.client_id))];
+  if (clientIds.length === 0) {
+    return res.status(200).json([]);
+  }
+
+  const users = await User.findAll({
+    where: { id: { [Op.in]: clientIds } },
+    order: [["createdAt", "DESC"]],
+  });
+
+  const data = users.map((u) => ({
+    ...(u.get ? u.get({ plain: true }) : u),
+    _id: u.id,
+  }));
   return res.status(200).json(data);
 });
 

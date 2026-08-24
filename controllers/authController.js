@@ -14,13 +14,11 @@ const COOKIE_OPTIONS = {
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 jours
 };
 
-// Poser les cookies selon le rôle
+// Poser les cookies selon le rôle (la table users ne contient que des CLIENT)
 function setAuthCookies(res, token, role) {
   res.cookie("authToken", token, COOKIE_OPTIONS);
   if (role === "CLIENT") {
     res.cookie("clientToken", token, COOKIE_OPTIONS);
-  } else if (role === "ADMIN" || role === "CONSULTANT") {
-    res.cookie("adminToken", token, COOKIE_OPTIONS);
   }
 }
 

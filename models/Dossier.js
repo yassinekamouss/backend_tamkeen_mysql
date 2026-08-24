@@ -21,7 +21,7 @@ const Dossier = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: true,
       references: {
-        model: "users",
+        model: "admins",
         key: "id",
       },
     },

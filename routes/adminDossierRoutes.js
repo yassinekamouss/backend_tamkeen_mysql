@@ -5,9 +5,9 @@ const authMiddleware = require("../middlewares/authMiddleware");
 const authorizeRole = require("../middlewares/authorizeRole");
 const upload = require("../utils/uploadHelper");
 
-// Sécurisation globale : Authentification + Rôles ADMIN / CONSULTANT / Administrateur
+// Sécurisation globale : Authentification + Rôles table admins (Administrateur / Consultant)
 router.use(authMiddleware);
-router.use(authorizeRole("ADMIN", "CONSULTANT", "Administrateur"));
+router.use(authorizeRole("Administrateur", "Consultant"));
 
 // Liste paginée des dossiers avec filtres
 router.get("/", adminDossierController.getDossiers);
@@ -28,6 +28,9 @@ router.put("/:dossierId/data", adminDossierController.updateDossierData);
 router.post("/:dossierId/requests", adminDossierController.createDossierRequest);
 router.post("/:dossierId/requests/:requestId/reply", upload.single("file"), adminDossierController.replyToRequest);
 router.put("/:dossierId/requests/:requestId/resolve", adminDossierController.resolveRequest);
+
+// Assigner dossier
+router.put("/:dossierId/assign", adminDossierController.assignDossier);
 
 // Bascule FSM vers AWAITING_CLIENT_INFO (Transaction + Email)
 router.post("/:dossierId/return-to-client", adminDossierController.returnToClient);
