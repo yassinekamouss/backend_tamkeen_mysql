@@ -3,6 +3,7 @@ const router = express.Router();
 const adminDossierController = require("../controllers/adminDossierController");
 const authMiddleware = require("../middlewares/authMiddleware");
 const authorizeRole = require("../middlewares/authorizeRole");
+const upload = require("../utils/uploadHelper");
 
 // Sécurisation globale : Authentification + Rôles ADMIN / CONSULTANT
 router.use(authMiddleware);
@@ -17,11 +18,16 @@ router.get("/:dossierId", adminDossierController.getDossierById);
 // Rendu HTML Handlebars (wrapper API format)
 router.get("/:dossierId/render-report", adminDossierController.renderDossierReport);
 
+// POST /api/admin/dossiers/:dossierId/generate-pdf : Génération PDF
+router.post("/:dossierId/generate-pdf", adminDossierController.generatePdfReport);
+
 // Édition manuelle du JSON structuré par le consultant
 router.put("/:dossierId/data", adminDossierController.updateDossierData);
 
-// Création d'une demande complémentaire (Plan 2)
-router.post("/:dossierId/requests", adminDossierController.createConsultantRequest);
+// POST /api/admin/dossiers/:dossierId/requests : Demande d'information/fichier (Plan 2)
+router.post("/:dossierId/requests", adminDossierController.createDossierRequest);
+router.post("/:dossierId/requests/:requestId/reply", upload.single("file"), adminDossierController.replyToRequest);
+router.put("/:dossierId/requests/:requestId/resolve", adminDossierController.resolveRequest);
 
 // Bascule FSM vers AWAITING_CLIENT_INFO (Transaction + Email)
 router.post("/:dossierId/return-to-client", adminDossierController.returnToClient);

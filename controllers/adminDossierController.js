@@ -10,11 +10,13 @@ const User = require("../models/User");
 const Document = require("../models/Document");
 const DocumentRequirement = require("../models/DocumentRequirement");
 const DossierData = require("../models/DossierData");
-const ConsultantRequest = require("../models/ConsultantRequest");
+const DossierRequest = require("../models/DossierRequest");
+const RequestMessage = require("../models/RequestMessage");
 
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
 const { logActivity } = require("../utils/activity");
+const html_to_pdf = require("html-pdf-node");
 
 // Configuration du transporteur Nodemailer pour les transactions
 const transporter = nodemailer.createTransport({
@@ -111,13 +113,25 @@ exports.getDossierById = asyncHandler(async (req, res) => {
         as: "dossierData",
       },
       {
-        model: ConsultantRequest,
-        as: "consultantRequests",
+        model: DossierRequest,
+        as: "dossierRequests",
+        include: [
+          {
+            model: RequestMessage,
+            as: "messages",
+          },
+        ],
       },
     ],
     order: [
       [{ model: DocumentRequirement, as: "requirements" }, "id", "ASC"],
-      [{ model: ConsultantRequest, as: "consultantRequests" }, "createdAt", "DESC"],
+      [{ model: DossierRequest, as: "dossierRequests" }, "createdAt", "DESC"],
+      [
+        { model: DossierRequest, as: "dossierRequests" },
+        { model: RequestMessage, as: "messages" },
+        "createdAt",
+        "ASC",
+      ],
     ],
   });
 
@@ -169,6 +183,81 @@ exports.renderDossierReport = asyncHandler(async (req, res) => {
   });
 });
 
+// 3.5 POST /api/admin/dossiers/:dossierId/generate-pdf : Génération PDF et livraison
+exports.generatePdfReport = asyncHandler(async (req, res) => {
+  const dossierId = parseInt(req.params.dossierId, 10);
+
+  if (isNaN(dossierId) || dossierId <= 0) {
+    return api.error(res, "ID de dossier invalide.", 400);
+  }
+
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) return api.error(res, "Dossier introuvable.", 404);
+
+  const dossierData = await DossierData.findOne({
+    where: { dossier_id: dossierId },
+  });
+
+  if (!dossierData || !dossierData.extracted_json) {
+    return api.error(res, "Aucune donnée extraite par l'IA disponible.", 404);
+  }
+
+  // Compiler le HTML
+  const templatePath = path.join(__dirname, "..", "templates", "rapport_investissement.hbs");
+  if (!fs.existsSync(templatePath)) {
+    return api.error(res, "Template Handlebars du rapport introuvable.", 500);
+  }
+
+  const templateSource = fs.readFileSync(templatePath, "utf-8");
+  const template = handlebars.compile(templateSource);
+  const htmlContent = template(dossierData.extracted_json);
+
+  // Préparer les options pour html-pdf-node
+  const options = { format: "A4", margin: { top: "20px", bottom: "20px", left: "20px", right: "20px" } };
+  const file = { content: htmlContent };
+
+  const fileName = `Rapport_Investissement_${dossierId}_${Date.now()}.pdf`;
+  const relativePath = path.join("uploads", "reports", fileName);
+  const absolutePath = path.join(__dirname, "..", relativePath);
+
+  // S'assurer que le dossier existe
+  const reportsDir = path.join(__dirname, "..", "uploads", "reports");
+  if (!fs.existsSync(reportsDir)) {
+    fs.mkdirSync(reportsDir, { recursive: true });
+  }
+
+  try {
+    const pdfBuffer = await html_to_pdf.generatePdf(file, options);
+    fs.writeFileSync(absolutePath, pdfBuffer);
+
+    // Enregistrer le document en DB
+    const newDocument = await Document.create({
+      dossier_id: dossierId,
+      uploader_id: req.user.id,
+      original_name: fileName,
+      filename: fileName,
+      mime_type: "application/pdf",
+      file_size: pdfBuffer.length,
+      file_path: relativePath.replace(/\\/g, "/"),
+      doc_category: "FINAL_REPORT"
+    });
+
+    // Passer le dossier à DELIVERED
+    dossier.status = "DELIVERED";
+    await dossier.save();
+
+    return api.ok(res, {
+      message: "PDF généré avec succès.",
+      document: newDocument,
+      dossierStatus: dossier.status
+    });
+
+  } catch (error) {
+    console.error("Erreur génération PDF:", error);
+    return api.error(res, "Erreur lors de la génération du PDF.", 500);
+  }
+});
+
 // 4. PUT /api/admin/dossiers/:dossierId/data : Édition manuelle du JSON structuré par le consultant
 exports.updateDossierData = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
@@ -212,38 +301,83 @@ exports.updateDossierData = asyncHandler(async (req, res) => {
 });
 
 // 5. POST /api/admin/dossiers/:dossierId/requests : Demande d'information/fichier (Plan 2)
-exports.createConsultantRequest = asyncHandler(async (req, res) => {
-  const dossierId = parseInt(req.params.dossierId, 10);
-  const { message, input_type } = req.body;
+exports.createDossierRequest = asyncHandler(async (req, res) => {
+  const { dossierId } = req.params;
+  const { message, input_type } = req.body; // 'FILE' ou 'TEXT'
 
-  if (isNaN(dossierId) || dossierId <= 0) {
-    return api.error(res, "ID de dossier invalide.", 400);
-  }
-
-  if (!message || !message.trim()) {
-    return api.error(res, "Le message de la demande ne peut pas être vide.", 400);
-  }
-
-  if (!["FILE", "TEXT"].includes(input_type)) {
-    return api.error(res, "Le type d'entrée doit être 'FILE' ou 'TEXT'.", 400);
+  if (!message || !input_type) {
+    return res.status(400).json({
+      success: false,
+      message: "message et input_type sont requis.",
+    });
   }
 
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) {
-    return api.error(res, "Dossier introuvable.", 404);
+    return res.status(404).json({ success: false, message: "Dossier non trouvé." });
   }
 
-  const request = await ConsultantRequest.create({
+  if (dossier.plan_type !== "PLAN_2") {
+    return res.status(403).json({
+      success: false,
+      message: "Les requêtes dynamiques sont réservées au Plan 2.",
+    });
+  }
+
+  const request = await DossierRequest.create({
     dossier_id: dossierId,
+    creator_type: "CONSULTANT",
     message: message.trim(),
     input_type,
     status: "PENDING",
   });
 
-  return api.created(res, {
-    message: "Demande complémentaire créée avec succès.",
-    request,
+  await RequestMessage.create({
+    request_id: request.id,
+    sender_type: "CONSULTANT",
+    message: message.trim(),
   });
+
+  const requestWithMessages = await DossierRequest.findByPk(request.id, {
+    include: [{ model: RequestMessage, as: "messages" }],
+  });
+
+  return res.status(201).json({ success: true, request: requestWithMessages });
+});
+
+// 5.b POST /api/admin/dossiers/:dossierId/requests/:requestId/reply : Répondre à une requête existante
+exports.replyToRequest = asyncHandler(async (req, res) => {
+  const { dossierId, requestId } = req.params;
+  const { message } = req.body;
+  const file = req.file;
+
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) return res.status(404).json({ success: false, message: "Dossier introuvable." });
+
+  const request = await DossierRequest.findOne({ where: { id: requestId, dossier_id: dossierId } });
+  if (!request) return res.status(404).json({ success: false, message: "Requête introuvable." });
+
+  const newMessage = await RequestMessage.create({
+    request_id: request.id,
+    sender_type: "CONSULTANT",
+    message: message ? message.trim() : null,
+    attachment_url: file ? file.filename : null,
+  });
+
+  return res.status(201).json({ success: true, data: newMessage });
+});
+
+// 5.c PUT /api/admin/dossiers/:dossierId/requests/:requestId/resolve : Clôturer une requête
+exports.resolveRequest = asyncHandler(async (req, res) => {
+  const { dossierId, requestId } = req.params;
+
+  const request = await DossierRequest.findOne({ where: { id: requestId, dossier_id: dossierId } });
+  if (!request) return res.status(404).json({ success: false, message: "Requête introuvable." });
+
+  request.status = "RESOLVED";
+  await request.save();
+
+  return res.status(200).json({ success: true, message: "Requête résolue.", data: request });
 });
 
 // 6. POST /api/admin/dossiers/:dossierId/return-to-client : Bascule FSM AWAITING_CLIENT_INFO (Directive 2 : Transaction Sécurisée)
@@ -267,9 +401,11 @@ exports.returnToClient = asyncHandler(async (req, res) => {
       return api.error(res, "Dossier introuvable.", 404);
     }
 
-    // Vérifier l'existence de demandes en attente
-    const pendingRequests = await ConsultantRequest.findAll({
-      where: { dossier_id: dossierId, status: "PENDING" },
+    const pendingRequests = await DossierRequest.findAll({
+      where: {
+        dossier_id: dossierId,
+        status: "PENDING",
+      },
       transaction: t,
     });
 

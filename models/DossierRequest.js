@@ -1,8 +1,8 @@
 const { DataTypes } = require("sequelize");
 const { sequelize } = require("../config/db");
 
-const ConsultantRequest = sequelize.define(
-  "ConsultantRequest",
+const DossierRequest = sequelize.define(
+  "DossierRequest",
   {
     id: {
       type: DataTypes.INTEGER,
@@ -17,6 +17,11 @@ const ConsultantRequest = sequelize.define(
         key: "id",
       },
     },
+    creator_type: {
+      type: DataTypes.ENUM("CLIENT", "CONSULTANT"),
+      allowNull: false,
+      defaultValue: "CONSULTANT",
+    },
     message: {
       type: DataTypes.TEXT,
       allowNull: false,
@@ -26,31 +31,20 @@ const ConsultantRequest = sequelize.define(
       allowNull: false,
     },
     status: {
-      type: DataTypes.ENUM("PENDING", "FULFILLED"),
+      type: DataTypes.ENUM("PENDING", "FULFILLED", "RESOLVED"),
       allowNull: false,
       defaultValue: "PENDING",
     },
+    // On garde response_data pour la rétrocompatibilité (optionnel) ou si on veut l'utiliser
     response_data: {
       type: DataTypes.JSON,
       allowNull: true,
-      get() {
-        const rawValue = this.getDataValue("response_data");
-        if (!rawValue) return null;
-        if (typeof rawValue === "string") {
-          try {
-            return JSON.parse(rawValue);
-          } catch (e) {
-            return rawValue;
-          }
-        }
-        return rawValue;
-      },
     },
   },
   {
-    tableName: "consultant_requests",
+    tableName: "dossier_requests",
     timestamps: true,
   }
 );
 
-module.exports = ConsultantRequest;
+module.exports = DossierRequest;

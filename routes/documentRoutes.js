@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const documentController = require("../controllers/documentController");
 const clientDossierController = require("../controllers/clientDossierController");
+const clientRequestController = require("../controllers/clientRequestController");
 const authMiddleware = require("../middlewares/authMiddleware");
 const upload = require("../utils/uploadHelper");
 
@@ -26,5 +27,10 @@ router.post("/:dossierId/submit-inputs", documentController.submitInputs);
 
 // Sélectionner un plan (Plan 1 ou Plan 2)
 router.post("/:dossierId/select-plan", clientDossierController.selectPlan);
+
+// --- Système de Requêtes (Plan 2) ---
+router.get("/:dossierId/requests", clientRequestController.getRequests);
+router.post("/:dossierId/requests", clientRequestController.createRequest);
+router.post("/:dossierId/requests/:requestId/reply", upload.single("file"), clientRequestController.replyToRequest);
 
 module.exports = router;

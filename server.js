@@ -19,6 +19,8 @@ require("./models/News");
 require("./models/Activity");
 require("./models/Partenaires");
 require("./models/AgentConversation");
+require("./models/DossierRequest");
+require("./models/RequestMessage");
 const Admin = require("./models/Admin");
 const cookieParser = require("cookie-parser");
 const cookie = require("cookie");
@@ -188,8 +190,7 @@ async function startServer() {
     await connectDB(); // 1. Connexion
 
     // 2. Synchronisation (MODIFIÉ)
-    await sequelize.sync({ alter: true });
-    // await sequelize.sync({ force: true });
+    await sequelize.sync({ alter: false });
     console.log("✅ Toutes les tables ont été synchronisées.");
 
     require("./scripts/deactivateExpiredPrograms");
