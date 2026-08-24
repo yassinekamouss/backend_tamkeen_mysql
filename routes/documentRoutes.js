@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const documentController = require("../controllers/documentController");
+const clientDossierController = require("../controllers/clientDossierController");
 const authMiddleware = require("../middlewares/authMiddleware");
 const upload = require("../utils/uploadHelper");
 
@@ -22,5 +23,8 @@ router.delete("/:dossierId/documents/:documentId", documentController.deleteDocu
 
 // Déclencheur manuel : valider les pièces et passer au statut AI_DRAFTING
 router.post("/:dossierId/submit-inputs", documentController.submitInputs);
+
+// Sélectionner un plan (Plan 1 ou Plan 2)
+router.post("/:dossierId/select-plan", clientDossierController.selectPlan);
 
 module.exports = router;

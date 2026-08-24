@@ -40,6 +40,7 @@ const Dossier = sequelize.define(
     },
     status: {
       type: DataTypes.ENUM(
+        "PLAN_SELECTION",
         "AWAITING_INPUTS",
         "AI_DRAFTING",
         "CONSULTANT_REVIEW",
@@ -50,7 +51,7 @@ const Dossier = sequelize.define(
         "EXTERNAL_PROCESS"
       ),
       allowNull: false,
-      defaultValue: "AWAITING_INPUTS",
+      defaultValue: "PLAN_SELECTION",
     },
     current_step_progress: {
       type: DataTypes.INTEGER,

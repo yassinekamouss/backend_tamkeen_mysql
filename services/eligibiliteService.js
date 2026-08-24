@@ -499,7 +499,7 @@ async function verifierElegibilite(req, data) {
           client_id: user.id,
           test_id: createdTest.id,
           plan_type: "PLAN_1",
-          status: "AWAITING_INPUTS",
+          status: "PLAN_SELECTION",
           current_step_progress: 1,
         },
         { transaction }
