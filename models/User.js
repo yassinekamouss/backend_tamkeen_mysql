@@ -81,15 +81,6 @@ const User = sequelize.define(
       allowNull: false,
       defaultValue: true,
     },
-    etat: {
-      type: DataTypes.ENUM("En traitement", "En attente", "Terminé"),
-      allowNull: false,
-      defaultValue: "En attente",
-    },
-    consultantAssocieId: {
-      type: DataTypes.INTEGER,
-      allowNull: true,
-    },
   },
   {
     tableName: "users",

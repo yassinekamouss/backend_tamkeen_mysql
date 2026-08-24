@@ -12,9 +12,6 @@ const { parseTelephones } = require("../services/eligibiliteService");
 // Obtenir tous les utilisateurs
 exports.getAllUsers = asyncHandler(async (req, res) => {
   const users = await User.findAll({
-    include: [
-      { model: Admin, as: "consultantAssocie", attributes: ["id", "username"] },
-    ],
     order: [["createdAt", "DESC"]],
   });
   const data = users.map((u) => {
@@ -22,9 +19,6 @@ exports.getAllUsers = asyncHandler(async (req, res) => {
     return {
       ...plain,
       _id: u.id,
-      consultantAssocie: plain.consultantAssocie
-        ? { ...plain.consultantAssocie, _id: plain.consultantAssocie.id }
-        : null,
     };
   });
   return res.status(200).json(data);
@@ -45,13 +39,6 @@ exports.exportUsers = asyncHandler(async (req, res) => {
     // Récupérer les utilisateurs
     const users = await User.findAll({
       where: filter,
-      include: [
-        {
-          model: Admin,
-          as: "consultantAssocie",
-          attributes: ["id", "username"],
-        },
-      ],
     });
 
     const userIds = users.map((u) => u.id);
@@ -215,11 +202,7 @@ exports.exportUsers = asyncHandler(async (req, res) => {
 
 // Obtenir un utilisateur par ID
 exports.getUserById = asyncHandler(async (req, res) => {
-  const user = await User.findByPk(req.params.id, {
-    include: [
-      { model: Admin, as: "consultantAssocie", attributes: ["id", "username"] },
-    ],
-  });
+  const user = await User.findByPk(req.params.id);
   if (!user) {
     return res.status(404).json({ message: "Utilisateur non trouvé" });
   }
@@ -227,183 +210,32 @@ exports.getUserById = asyncHandler(async (req, res) => {
   return res.status(200).json({
     ...plain,
     _id: user.id,
-    consultantAssocie: plain.consultantAssocie
-      ? { ...plain.consultantAssocie, _id: plain.consultantAssocie.id }
-      : null,
   });
 });
 
-exports.getUserByconsultant = asyncHandler(async (req, res) => {
-  const users = await User.findAll({
-    where: { consultantAssocieId: req.params.id },
-  });
-
-  const data = users.map((u) => ({
-    ...u.toJSON(),
-    _id: u.id,
-  }));
-
-  return res.status(200).json(data);
-});
 
 // Mettre à jour un utilisateur
 exports.updateUser = asyncHandler(async (req, res) => {
   try {
-    const { consultantAssocie, ...rest } = req.body;
+    const { ...rest } = req.body;
     const updatePayload = { ...rest };
     if (typeof rest.telephone === "string" && rest.telephone.trim() !== "") {
       updatePayload.telephones = [rest.telephone.trim()];
       delete updatePayload.telephone;
     }
-    const consultantAssocieId =
-      consultantAssocie && typeof consultantAssocie === "object"
-        ? consultantAssocie._id
-        : consultantAssocie;
-
-    const admin = await Admin.findByPk(consultantAssocieId);
-    if (!admin && consultantAssocieId) {
-      return res.status(404).json({ message: "Consultant (Admin) non trouvé" });
-    }
-
-    const previous = await User.findByPk(req.params.id, {
-      attributes: ["etat", "consultantAssocieId"],
-    });
 
     const updateData = { ...updatePayload };
-    if (admin) {
-      updateData.consultantAssocieId = admin.id;
-    }
 
     await User.update(updateData, { where: { id: req.params.id } });
-    const updated = await User.findByPk(req.params.id, {
-      include: [
-        {
-          model: Admin,
-          as: "consultantAssocie",
-          attributes: ["id", "username"],
-        },
-      ],
-    });
+    const updated = await User.findByPk(req.params.id);
 
     if (!updated) {
       return res.status(404).json({ message: "Utilisateur non trouvé" });
     }
 
-    // Émettre un événement temps réel aux admins si l'état a changé
-    try {
-      const io = req.app.get("io");
-      if (io && previous && previous.etat !== updated.etat) {
-        io.to("admins").emit("user:updated", {
-          _id: updated.id,
-          etat: updated.etat,
-          consultantAssocie: updated.consultantAssocie
-            ? {
-                _id: String(updated.consultantAssocie.id),
-                username: updated.consultantAssocie.username,
-              }
-            : null,
-          applicantType: updated.applicantType,
-          nom: updated.nom,
-          prenom: updated.prenom,
-          nomEntreprise: updated.nomEntreprise,
-          email: updated.email,
-          telephone: (() => {
-            const phones = parseTelephones(updated.telephones);
-            return phones[0];
-          })(),
-          createdAt: updated.createdAt,
-        });
-      }
-    } catch (emitErr) {
-      console.error("Socket emit error (user:updated):", emitErr);
-    }
-
-    // Log activité unifiée si l'état a changé
-    try {
-      if (previous && previous.etat !== updated.etat) {
-        const name =
-          updated.applicantType === "morale"
-            ? updated.nomEntreprise
-            : `${updated.prenom || ""} ${updated.nom || ""}`.trim();
-        await logActivity(req, {
-          type: "user_updated",
-          title: "Utilisateur mis à jour",
-          message: `${name || "Utilisateur"} • état: ${previous.etat} → ${updated.etat}`,
-          entity: { kind: "user", id: String(updated.id) },
-          meta: {
-            from: previous.etat,
-            to: updated.etat,
-            consultantAssocie: updated.consultantAssocie
-              ? {
-                  _id: String(updated.consultantAssocie.id),
-                  username: updated.consultantAssocie.username,
-                }
-              : null,
-          },
-          actor: req.admin || null,
-        });
-      }
-    } catch (e) {
-      console.warn("Activity log failed (user_updated):", e?.message || e);
-    }
-
-    // Notifier l'admin consultant par email si un utilisateur lui est attribué
-    if (admin && previous && previous.consultantAssocieId !== consultantAssocieId && admin.role === "Consultant") {
-      try {
-        const emailSubject = "Nouvel utilisateur attribué";
-        const emailContent = `
-          <div style="background:#f5f5f5;padding:40px 0;font-family:'Segoe UI',Arial,sans-serif;">
-            <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;
-                        padding:40px;box-shadow:0 4px 20px rgba(0,0,0,0.06);
-                        color:#2d3748;line-height:1.7;font-size:15px;">
-              
-              <div style="text-align:center;margin-bottom:30px;">
-                <h2 style="color:#2f855a;margin:0;font-size:26px;font-weight:600;">
-                  ✅ Nouvel utilisateur attribué
-                </h2>
-                <div style="width:60px;height:3px;background:#2f855a;margin:16px auto;border-radius:2px;"></div>
-              </div>
-
-              <p>Bonjour ${admin.username},</p>
-
-              <p>Un nouvel utilisateur vous a été attribué :</p>
-              <div style="background:#fafafa;border-radius:8px;padding:18px;margin:16px 0;border:1px solid #e5e7eb;">
-                <ul style="padding-left:18px;margin:0;list-style-type:none;">
-                  <li style="margin-bottom:6px;"><strong>Nom :</strong> ${updated.nom || "N/A"}</li>
-                  <li style="margin-bottom:6px;"><strong>Prénom :</strong> ${updated.prenom || "N/A"}</li>
-                  <li style="margin-bottom:6px;"><strong>Email :</strong> ${updated.email || "N/A"}</li>
-                  <li style="margin-bottom:6px;"><strong>Nom de l'entreprise :</strong> ${updated.nomEntreprise || "N/A"}</li>
-                </ul>
-              </div>
-
-              <p style="margin-top:18px;">Merci de prendre contact avec cet utilisateur pour les prochaines étapes.</p>
-
-              <p style="margin-top:24px;">Bien cordialement,</p>
-
-              <div style="border-top:1px solid #e2e8f0;margin-top:32px;padding-top:24px;text-align:center;">
-                <img src="${process.env.FRONTEND_ORIGIN}/tamkeen.png" alt="Tamkeen Center"
-                     width="120" style="display:block;margin:0 auto 14px;" />
-                <p style="font-weight:600;font-size:16px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen centre</p>
-                <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">Centre d'accompagnement & développement</p>
-              </div>
-
-            </div>
-          </div>
-        `;
-
-        await sendEmail(admin.email, emailSubject, emailContent);
-        console.log(`Email envoyé à l'admin consultant (${admin.email})`);
-      } catch (emailError) {
-        console.error("Erreur lors de l'envoi de l'email à l'admin consultant :", emailError);
-      }
-    }
-
     res.status(200).json({
       ...updated.toJSON(),
       _id: updated.id,
-      consultantAssocie: updated.consultantAssocie
-        ? { ...updated.consultantAssocie.toJSON(), _id: updated.consultantAssocie.id }
-        : null,
     });
   } catch (error) {
     console.error(error);

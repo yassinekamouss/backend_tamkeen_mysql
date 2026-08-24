@@ -52,11 +52,6 @@ const TestElegibilite = sequelize.define(
         return rawValue;
       },
     },
-    wannaBeContacted: {
-      type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: false,
-    },
   },
   { tableName: "tests_elegibilite", timestamps: true }
 );

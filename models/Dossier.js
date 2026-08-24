@@ -44,7 +44,10 @@ const Dossier = sequelize.define(
         "AI_DRAFTING",
         "CONSULTANT_REVIEW",
         "AWAITING_CLIENT_INFO",
-        "DELIVERED"
+        "DELIVERED",
+        "IN_PROGRESS",
+        "CLIENT_APPROVAL_PENDING",
+        "EXTERNAL_PROCESS"
       ),
       allowNull: false,
       defaultValue: "AWAITING_INPUTS",

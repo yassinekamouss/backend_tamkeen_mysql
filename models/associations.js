@@ -14,15 +14,6 @@ const AgentConversation = require("./AgentConversation");
 
 const Admin = require("./Admin");
 
-// User <-> Admin (Consultant Associé)
-User.belongsTo(Admin, {
-  as: "consultantAssocie",
-  foreignKey: "consultantAssocieId",
-});
-Admin.hasMany(User, {
-  as: "candidats",
-  foreignKey: "consultantAssocieId",
-});
 
 // User <-> Dossier (Client)
 User.hasMany(Dossier, {
