@@ -55,10 +55,17 @@ async function gererUserExistant(user, data, transaction) {
     );
   }
 
+  const parsedAge =
+    data.age !== undefined && data.age !== null && data.age !== ""
+      ? parseInt(data.age, 10)
+      : null;
+
   if (
     data.applicantType === "physique" &&
     infosIdentiques &&
-    data.age !== user.age
+    parsedAge !== null &&
+    !isNaN(parsedAge) &&
+    parsedAge !== user.age
   ) {
     user.age = data.age ? parseInt(data.age, 10) : null;
     await user.save({ transaction });
@@ -78,6 +85,10 @@ async function gererUserExistant(user, data, transaction) {
 // Créer un nouvel utilisateur avec le rôle CLIENT
 async function creerNouveauUser(data, transaction) {
   const telephones = data.telephone ? [data.telephone] : [];
+  const parsedAge =
+    data.age !== undefined && data.age !== null && data.age !== ""
+      ? parseInt(data.age, 10)
+      : null;
 
   return await User.create(
     {
