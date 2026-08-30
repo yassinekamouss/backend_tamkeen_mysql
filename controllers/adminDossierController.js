@@ -328,7 +328,7 @@ exports.updateDossierData = asyncHandler(async (req, res) => {
 // 5. POST /api/admin/dossiers/:dossierId/requests : Demande d'information/fichier (Plan 2)
 exports.createDossierRequest = asyncHandler(async (req, res) => {
   const { dossierId } = req.params;
-  const { message, input_type } = req.body; // 'FILE' ou 'TEXT'
+  const { message, input_type, importance } = req.body; // 'FILE' ou 'TEXT'
 
   if (!message || !input_type) {
     return res.status(400).json({
@@ -358,6 +358,7 @@ exports.createDossierRequest = asyncHandler(async (req, res) => {
     creator_type: "CONSULTANT",
     message: message.trim(),
     input_type,
+    importance: importance || "OBLIGATOIRE",
     status: "PENDING",
   });
 

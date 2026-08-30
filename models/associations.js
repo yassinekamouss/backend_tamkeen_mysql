@@ -12,6 +12,7 @@ const Activity = require("./Activity");
 const News = require("./News");
 const Partenaires = require("./Partenaires");
 const AgentConversation = require("./AgentConversation");
+const DocumentType = require("./DocumentType");
 
 const Admin = require("./Admin");
 
@@ -149,4 +150,5 @@ module.exports = {
   News,
   Partenaires,
   AgentConversation,
+  DocumentType,
 };

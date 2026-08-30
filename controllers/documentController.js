@@ -3,6 +3,7 @@ const path = require("path");
 const Dossier = require("../models/Dossier");
 const Document = require("../models/Document");
 const DocumentRequirement = require("../models/DocumentRequirement");
+const DocumentType = require("../models/DocumentType");
 const dossierPipelineService = require("../services/dossierPipelineService");
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
@@ -88,7 +89,9 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
   const requirementId = req.body.requirement_id
     ? parseInt(req.body.requirement_id, 10)
     : null;
-  const customLabel = req.body.custom_label ? req.body.custom_label.trim() : null;
+  const documentTypeId = req.body.document_type_id
+    ? parseInt(req.body.document_type_id, 10)
+    : null;
 
   if (requirementId) {
     requirement = await DocumentRequirement.findOne({
@@ -100,14 +103,25 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
       requirement.status = "UPLOADED";
       await requirement.save();
     }
-  } else if (customLabel) {
+  } else if (documentTypeId) {
+    const docType = await DocumentType.findByPk(documentTypeId);
+    if (!docType || !docType.is_active) {
+      // Nettoyage en cas d'erreur
+      await document.destroy();
+      return api.error(res, "Type de document invalide ou inactif.", 400);
+    }
+
     requirement = await DocumentRequirement.create({
       dossier_id: dossierId,
-      label: customLabel,
+      label: docType.name,
       is_required: false,
       status: "UPLOADED",
       uploaded_document_id: document.id,
     });
+  } else {
+    // Si ni requirement_id ni document_type_id n'est fourni, on supprime le doc et on renvoie une erreur
+    await document.destroy();
+    return api.error(res, "Vous devez spécifier un requirement_id ou un document_type_id.", 400);
   }
 
   return api.created(res, {

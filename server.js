@@ -103,6 +103,8 @@ const clientAuthRoutes = require("./routes/clientAuthRoutes");
 const authRoutes = require("./routes/authRoutes");
 const dossierRoutes = require("./routes/documentRoutes");
 const adminDossierRoutes = require("./routes/adminDossierRoutes");
+const documentTypeRoutes = require("./routes/documentTypeRoutes");
+const adminDocumentTypeRoutes = require("./routes/adminDocumentTypeRoutes");
 
 // 5. BOT META MIDDLEWARE FOR SOCIAL PREVIEWS
 app.use(botMetaMiddleware);
@@ -124,6 +126,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/dossiers", dossierRoutes);
 app.use("/api/test", testRoutes);
 app.use("/api/programs", programRoutes);
+app.use("/api/document-types", documentTypeRoutes);
 app.use(adminPath + "/login", authLimiter);
 app.use(adminPath, adminRoutes);
 app.use("/api/users", userRoutes);
@@ -138,6 +141,7 @@ app.use("/api/admin/dossiers", adminDossierRoutes);
 
 // Supporter aussi les routes admin attendues par le frontend (/api/admin/news)
 app.use(adminPath + "/news", newsRoutes);
+app.use(adminPath + "/document-types", adminDocumentTypeRoutes);
 // Admin activity feed
 app.use(adminPath + "/activity", activityRoutes);
 

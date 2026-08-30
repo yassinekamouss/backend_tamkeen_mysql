@@ -35,6 +35,11 @@ const DossierRequest = sequelize.define(
       allowNull: false,
       defaultValue: "PENDING",
     },
+    importance: {
+      type: DataTypes.ENUM("OBLIGATOIRE", "FACULTATIF"),
+      allowNull: false,
+      defaultValue: "OBLIGATOIRE",
+    },
     // On garde response_data pour la rétrocompatibilité (optionnel) ou si on veut l'utiliser
     response_data: {
       type: DataTypes.JSON,
