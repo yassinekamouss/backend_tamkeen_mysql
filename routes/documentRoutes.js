@@ -9,6 +9,9 @@ const upload = require("../utils/uploadHelper");
 // Toutes les routes de gestion des documents nécessitent une authentification
 router.use(authMiddleware);
 
+// Créer un nouveau dossier à partir d'un test
+router.post("/", clientDossierController.createDossier);
+
 // Récupérer la checklist dynamique
 router.get("/:dossierId/requirements", documentController.getDossierRequirements);
 

@@ -20,7 +20,49 @@ exports.verifierElegibilite = asyncHandler(async (req, res) => {
 
     return api.created(res, result);
   } catch (err) {
-    // Gestion des erreurs métier
+    // L'utilisateur dispose déjà d'un compte avec un mot de passe défini :
+    // il doit se connecter et effectuer son test depuis son espace personnel.
+    if (err.code === "ACCOUNT_EXISTS") {
+      return api.error(
+        res,
+        "Un compte existe déjà pour cet email. Veuillez vous connecter à votre espace pour effectuer un nouveau test.",
+        403
+      );
+    }
+
+    // Gestion des erreurs métier (email en conflit avec données différentes)
+    if (err.message && err.message.includes("email est déjà utilisé")) {
+      return api.error(res, err.message, 400);
+    }
+
+    console.error(err);
+    return api.error(res, "Erreur lors de la vérification d'éligibilité", 500);
+  }
+});
+
+// Version authentifiée pour les clients déjà connectés (espace client)
+// Bypasse le contrôle "ACCOUNT_EXISTS" et utilise directement l'utilisateur
+exports.verifierElegibiliteAuth = asyncHandler(async (req, res) => {
+  try {
+    const data = req.body;
+    console.log("Données reçues pour vérification d'éligibilité (Auth) :", data);
+
+    // Validation du type de demandeur
+    if (!["physique", "morale"].includes(data.applicantType)) {
+      return api.error(res, "Type de demandeur inconnu.", 400);
+    }
+
+    // Récupérer l'utilisateur connecté via req.user (middleware authClient)
+    const user = await User.findByPk(req.user.id);
+    if (!user) {
+      return api.error(res, "Utilisateur non trouvé.", 404);
+    }
+
+    // Appel du service en passant explicitement l'utilisateur authentifié
+    const result = await verifierElegibilite(req, data, { authenticatedUser: user });
+
+    return api.created(res, result);
+  } catch (err) {
     if (err.message && err.message.includes("email est déjà utilisé")) {
       return api.error(res, err.message, 400);
     }

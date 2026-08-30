@@ -209,36 +209,52 @@ async function loggerActivite(req, created, user, eligiblePrograms) {
 
 
 
-// Envoyer l'email de résultat
+// Envoyer l'email de résultat — uniquement si l'utilisateur est éligible
 async function envoyerEmailResultat(user, data, created, eligiblePrograms) {
-  const emailSubject = "Résultat de votre test d'éligibilité";
-
+  // On n'envoie un email que si l'utilisateur est éligible à au moins un programme.
+  // Aucun email n'est envoyé pour les profils non éligibles.
   if (eligiblePrograms.length > 0) {
+    const emailSubject = "Résultat de votre test d'éligibilité";
     const emailEligible = genererEmailEligible(user, data, created);
     await sendEmail(data.email, emailSubject, emailEligible);
-  } else {
-    const emailNonEligible = genererEmailNonEligible(user, data, created);
-    await sendEmail(data.email, emailSubject, emailNonEligible);
   }
 }
 
 // Service principal enveloppé dans une Transaction Sequelize Atomique
-async function verifierElegibilite(req, data) {
+// options.authenticatedUser : User Sequelize — si fourni, on bypass le blocage
+// "ACCOUNT_EXISTS" car l'utilisateur est déjà authentifié et veut un nouveau test.
+async function verifierElegibilite(req, data, options = {}) {
   const transaction = await sequelize.transaction();
 
   try {
     const emailNormalized = data.email ? data.email.toLowerCase().trim() : "";
 
-    // 1. Recherche du User existant par email
-    let user = await User.findOne({
-      where: { email: emailNormalized },
-      transaction,
-    });
+    // 1. Recherche ou utilisation du User
+    let user;
 
-    if (user) {
-      user = await gererUserExistant(user, data, transaction);
+    if (options.authenticatedUser) {
+      // Chemin authentifié : l'utilisateur est connecté, on utilise son compte directement.
+      // Aucune création ni vérification de doublon nécessaire.
+      user = options.authenticatedUser;
     } else {
-      user = await creerNouveauUser(data, transaction);
+      // Chemin public : vérification de l'email dans la base
+      user = await User.findOne({
+        where: { email: emailNormalized },
+        transaction,
+      });
+
+      if (user) {
+        // Bloquer les utilisateurs ayant déjà un compte actif (mot de passe défini).
+        // Ils doivent effectuer leurs tests depuis leur espace personnel.
+        if (user.password_hash) {
+          const err = new Error("ACCOUNT_EXISTS");
+          err.code = "ACCOUNT_EXISTS";
+          throw err;
+        }
+        user = await gererUserExistant(user, data, transaction);
+      } else {
+        user = await creerNouveauUser(data, transaction);
+      }
     }
 
     // 2. Évaluation des programmes éligibles
@@ -264,9 +280,9 @@ async function verifierElegibilite(req, data) {
       transaction
     );
 
-    // 5. Initialisation du Dossier V2 si ÉLIGIBLE
+    // 5. Initialisation du Dossier V2 si ÉLIGIBLE (uniquement pour les NOUVEAUX utilisateurs)
     let createdDossier = null;
-    if (eligibleProgramNamesAndLinks.length > 0) {
+    if (eligibleProgramNamesAndLinks.length > 0 && !options.authenticatedUser) {
       createdDossier = await Dossier.create(
         {
           client_id: user.id,
@@ -304,7 +320,7 @@ async function verifierElegibilite(req, data) {
       );
     }
 
-    // 6. Envoi de l'email de résultat (Fait partie de la transaction atomique)
+    // 6. Envoi de l'email de résultat — uniquement si éligible
     await envoyerEmailResultat(
       user,
       data,
