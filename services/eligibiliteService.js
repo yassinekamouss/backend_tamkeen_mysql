@@ -60,7 +60,7 @@ async function gererUserExistant(user, data, transaction) {
     infosIdentiques &&
     data.age !== user.age
   ) {
-    user.age = data.age;
+    user.age = data.age ? parseInt(data.age, 10) : null;
     await user.save({ transaction });
   }
 
@@ -85,7 +85,7 @@ async function creerNouveauUser(data, transaction) {
       applicantType: data.applicantType,
       nom: data.nom,
       prenom: data.prenom,
-      age: data.age,
+      age: data.age ? parseInt(data.age, 10) : null,
       sexe: data.sexe,
       nomEntreprise: data.nomEntreprise,
       email: data.email ? data.email.toLowerCase().trim() : "",
