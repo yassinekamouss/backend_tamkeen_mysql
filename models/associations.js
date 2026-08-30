@@ -135,6 +135,12 @@ RequestMessage.belongsTo(DossierRequest, {
   foreignKey: "request_id",
 });
 
+// DossierRequest <-> DocumentType
+DossierRequest.belongsTo(DocumentType, {
+  as: "documentType",
+  foreignKey: "document_type_id",
+});
+
 module.exports = {
   sequelize,
   User,

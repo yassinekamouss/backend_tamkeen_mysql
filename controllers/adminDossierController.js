@@ -645,7 +645,7 @@ exports.assignDossier = asyncHandler(async (req, res) => {
     const consultant = await Admin.findByPk(consultant_id);
     if (!consultant) return api.error(res, "Consultant introuvable.", 404);
     if (consultant.role !== "Consultant" && consultant.role !== "Administrateur") {
-       return api.error(res, "L'utilisateur spécifié n'est pas un consultant valide.", 400);
+      return api.error(res, "L'utilisateur spécifié n'est pas un consultant valide.", 400);
     }
     dossier.consultant_id = consultant_id;
   } else {

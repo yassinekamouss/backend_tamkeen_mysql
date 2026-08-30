@@ -1,6 +1,7 @@
 const Dossier = require("../models/Dossier");
 const DossierRequest = require("../models/DossierRequest");
 const RequestMessage = require("../models/RequestMessage");
+const DocumentType = require("../models/DocumentType");
 
 // Récupérer toutes les requêtes (et leurs messages) d'un dossier
 exports.getRequests = async (req, res) => {
@@ -20,6 +21,11 @@ exports.getRequests = async (req, res) => {
           model: RequestMessage,
           as: "messages",
         },
+        {
+          model: DocumentType,
+          as: "documentType",
+          attributes: ["id", "name"],
+        }
       ],
       order: [
         ["createdAt", "DESC"],
