@@ -142,6 +142,7 @@ app.use("/api/admin/dossiers", adminDossierRoutes);
 // Supporter aussi les routes admin attendues par le frontend (/api/admin/news)
 app.use(adminPath + "/news", newsRoutes);
 app.use(adminPath + "/document-types", adminDocumentTypeRoutes);
+app.use("/api/admin/document-types", adminDocumentTypeRoutes);
 // Admin activity feed
 app.use(adminPath + "/activity", activityRoutes);
 
