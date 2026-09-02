@@ -6,17 +6,7 @@ const Activity = sequelize.define(
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
     type: {
-      type: DataTypes.ENUM(
-        "test_submitted",
-        "user_updated",
-        "program_created",
-        "program_updated",
-        "program_toggled",
-        "program_deleted",
-        "news_created",
-        "news_updated",
-        "news_deleted"
-      ),
+      type: DataTypes.STRING(100),
       allowNull: false,
     },
     title: { type: DataTypes.STRING(255), allowNull: false },

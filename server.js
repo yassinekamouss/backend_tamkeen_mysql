@@ -45,7 +45,8 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: "10kb" }));
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(cookieParser());
 
 
@@ -105,6 +106,7 @@ const dossierRoutes = require("./routes/documentRoutes");
 const adminDossierRoutes = require("./routes/adminDossierRoutes");
 const documentTypeRoutes = require("./routes/documentTypeRoutes");
 const adminDocumentTypeRoutes = require("./routes/adminDocumentTypeRoutes");
+const internalRoutes = require("./routes/internalRoutes");
 
 // 5. BOT META MIDDLEWARE FOR SOCIAL PREVIEWS
 app.use(botMetaMiddleware);
@@ -134,6 +136,7 @@ app.use("/api/stats", statsRoutes);
 app.use("/api/news", newsRoutes);
 app.use("/api/partenaires", partenairesRoutes);
 app.use("/api/client-auth", clientAuthRoutes);
+app.use("/api/internal", internalRoutes);
 
 // Support des routes admin de dossier (/api/admin/dossiers)
 app.use(adminPath + "/dossiers", adminDossierRoutes);

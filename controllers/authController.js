@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const TestElegibilite = require("../models/TestElegibilite");
 const Dossier = require("../models/Dossier");
+const Document = require("../models/Document");
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
 
@@ -67,6 +68,7 @@ exports.login = asyncHandler(async (req, res) => {
 
   const dossiers = await Dossier.findAll({
     where: { client_id: user.id },
+    include: [{ model: Document, as: "documents" }],
     order: [["createdAt", "DESC"]],
   });
 
@@ -134,6 +136,7 @@ exports.setupPassword = asyncHandler(async (req, res) => {
 
   const dossiers = await Dossier.findAll({
     where: { client_id: user.id },
+    include: [{ model: Document, as: "documents" }],
     order: [["createdAt", "DESC"]],
   });
 
@@ -186,6 +189,7 @@ exports.getMe = asyncHandler(async (req, res) => {
 
   const dossiers = await Dossier.findAll({
     where: { client_id: userId },
+    include: [{ model: Document, as: "documents" }],
     order: [["createdAt", "DESC"]],
   });
 

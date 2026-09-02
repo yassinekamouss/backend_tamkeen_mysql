@@ -249,24 +249,32 @@ exports.generatePdfReport = asyncHandler(async (req, res) => {
     fs.writeFileSync(absolutePath, pdfBuffer);
 
     // Enregistrer le document en DB
-    const newDocument = await Document.create({
-      dossier_id: dossierId,
-      uploader_id: req.user.id,
-      original_name: fileName,
-      filename: fileName,
-      mime_type: "application/pdf",
-      file_size: pdfBuffer.length,
-      file_path: relativePath.replace(/\\/g, "/"),
-      doc_category: "FINAL_REPORT"
-    });
+    let newDocument = null;
+    try {
+      newDocument = await Document.create({
+        dossier_id: dossierId,
+        uploader_id: dossier.client_id || (req.user ? req.user.id : 1),
+        original_name: fileName,
+        filename: fileName,
+        mime_type: "application/pdf",
+        file_size: pdfBuffer.length,
+        file_path: relativePath.replace(/\\/g, "/"),
+        doc_category: "DELIVERABLE_PDF"
+      });
+    } catch (docErr) {
+      console.warn("[generatePdfReport] Échec lors de la création du document en DB:", docErr?.message || docErr);
+    }
 
     // Passer le dossier à DELIVERED
     dossier.status = "DELIVERED";
     await dossier.save();
 
+    const pdfUrl = `/${relativePath.replace(/\\/g, "/")}`;
+
     return api.ok(res, {
       message: "PDF généré avec succès.",
       document: newDocument,
+      pdfUrl: pdfUrl,
       dossierStatus: dossier.status
     });
 

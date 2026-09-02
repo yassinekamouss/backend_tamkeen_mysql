@@ -15,16 +15,21 @@ function simplify(doc) {
 
 // Insert activity in DB and emit via socket to admins room
 async function logActivity(req, entry) {
-  const created = await Activity.create(entry);
   try {
-    const io = req.app.get("io");
-    if (io) {
-      io.to("admins").emit("activity:new", simplify(created));
+    const created = await Activity.create(entry);
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        io.to("admins").emit("activity:new", simplify(created));
+      }
+    } catch (e) {
+      console.warn("[activity] socket emit failed:", e?.message || e);
     }
+    return created;
   } catch (e) {
-    console.warn("[activity] socket emit failed:", e?.message || e);
+    console.warn("[activity] Activity.create failed:", e?.message || e);
+    return null;
   }
-  return created;
 }
 
 module.exports = { logActivity };

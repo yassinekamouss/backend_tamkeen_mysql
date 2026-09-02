@@ -44,6 +44,7 @@ const Document = sequelize.define(
         "DEVIS_INVESTISSEMENT",
         "EXCEL_PROJECTIONS",
         "DELIVERABLE_PDF",
+        "FINAL_REPORT",
         "OTHER"
       ),
       allowNull: false,
