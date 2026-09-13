@@ -29,9 +29,11 @@ router.put("/:id", authAdmin ,authorizeRole("Administrateur"), updateAdmin);
 router.post("/:id/reset-password", authAdmin ,authorizeRole("Administrateur"), resetPassword);
 
 const programController = require("../controllers/programController");
+const magicRulesLimiter = require("../middlewares/magicRulesLimiter");
 
 router.post(
   "/programs/magic-rules",
+  magicRulesLimiter,
   authAdmin,
   authorizeRole("Administrateur"),
   programController.generateMagicRules
