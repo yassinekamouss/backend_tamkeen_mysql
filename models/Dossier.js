@@ -48,7 +48,8 @@ const Dossier = sequelize.define(
         "DELIVERED",
         "IN_PROGRESS",
         "CLIENT_APPROVAL_PENDING",
-        "EXTERNAL_PROCESS"
+        "EXTERNAL_PROCESS",
+        "GENERATION_FAILED"
       ),
       allowNull: false,
       defaultValue: "PLAN_SELECTION",

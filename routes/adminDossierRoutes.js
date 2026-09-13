@@ -21,8 +21,14 @@ router.get("/:dossierId/render-report", adminDossierController.renderDossierRepo
 // POST /api/admin/dossiers/:dossierId/generate-pdf : Génération PDF
 router.post("/:dossierId/generate-pdf", adminDossierController.generatePdfReport);
 
+// POST /api/admin/dossiers/:dossierId/retry-pdf : Relance de la génération PDF
+router.post("/:dossierId/retry-pdf", adminDossierController.retryPdfGeneration);
+
 // Édition manuelle du JSON structuré par le consultant
 router.put("/:dossierId/data", adminDossierController.updateDossierData);
+
+// Recalcul dynamique des projections financières à la volée
+router.put("/:dossierId/recalculate", adminDossierController.recalculateDossierFinancials);
 
 // POST /api/admin/dossiers/:dossierId/requests : Demande d'information/fichier (Plan 2)
 router.post("/:dossierId/requests", adminDossierController.createDossierRequest);

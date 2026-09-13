@@ -126,6 +126,7 @@ const adminPath = process.env.ADMIN_URL_PREFIX || "/api/admin";
 // Routes API
 app.use("/api/auth", authRoutes);
 app.use("/api/dossiers", dossierRoutes);
+app.use("/api/documents", dossierRoutes);
 app.use("/api/test", testRoutes);
 app.use("/api/programs", programRoutes);
 app.use("/api/document-types", documentTypeRoutes);

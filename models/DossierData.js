@@ -40,6 +40,11 @@ const DossierData = sequelize.define(
       allowNull: false,
       defaultValue: false,
     },
+    is_edited_by_consultant: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
   },
   {
     tableName: "dossier_data",

@@ -8,7 +8,7 @@ const { logActivity } = require("../utils/activity");
 const fileManager = require("../utils/fileManager");
 
 const PROGRAM_ALLOWED_FIELDS = [
-  "name", "description", "isActive", "DateDebut", "DateFin", "link", "criteres",
+  "name", "description", "isActive", "DateDebut", "DateFin", "link", "criteres", "has_volets", "math_config",
 ];
 
 function pickAllowed(body) {

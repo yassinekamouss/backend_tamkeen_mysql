@@ -9,6 +9,11 @@ const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
 const { logActivity } = require("../utils/activity");
 const axios = require("axios");
+const { Op } = require("sequelize");
+const DossierStepperInput = require("../models/DossierStepperInput");
+const Program = require("../models/Program");
+const TestElegibilite = require("../models/TestElegibilite");
+const financialEngineService = require("../services/financialEngineService");
 
 // 1. Récupérer la checklist dynamique d'un dossier
 exports.getDossierRequirements = asyncHandler(async (req, res) => {
@@ -217,8 +222,8 @@ exports.submitInputs = asyncHandler(async (req, res) => {
   });
 });
 
-// 3.5 Soumission Stricte (Nouveau Flow V2) : 4 fichiers exacts -> API Python
-exports.submitAllDocuments = asyncHandler(async (req, res) => {
+// 3.5 Soumission Stepper + Documents (Flow V3) : 3 fichiers PDF + Données Stepper -> Grille Financière -> FastAPI
+exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
 
   if (isNaN(dossierId) || dossierId <= 0) {
@@ -230,34 +235,91 @@ exports.submitAllDocuments = asyncHandler(async (req, res) => {
     return api.error(res, "Dossier introuvable.", 404);
   }
 
-  if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
+  // Vérification des droits d'accès
+  if (req.user && req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
     return api.error(res, "Accès non autorisé à ce dossier.", 403);
   }
 
-  if (dossier.status !== "AWAITING_INPUTS") {
+  // Statut AWAITING_INPUTS ou GENERATION_FAILED si reprise
+  if (dossier.status !== "AWAITING_INPUTS" && dossier.status !== "GENERATION_FAILED") {
     return api.error(
       res,
-      `Action impossible : Le dossier est déjà au statut '${dossier.status}'.`,
+      `Action impossible : Le dossier est au statut '${dossier.status}'. Seuls les statuts AWAITING_INPUTS ou GENERATION_FAILED autorisent la soumission.`,
       400
     );
   }
 
-  // Vérification de la présence des 4 fichiers
+  // Vérification de la présence des 3 fichiers PDF
   const files = req.files || {};
   const fileFiscale = files["file_fiscale"]?.[0];
   const fileRC = files["file_rc"]?.[0];
   const fileCNSS = files["file_cnss"]?.[0];
-  const fileExcel = files["file_excel"]?.[0];
 
-  if (!fileFiscale || !fileRC || !fileCNSS || !fileExcel) {
+  if (!fileFiscale || !fileRC || !fileCNSS) {
     return api.error(
       res,
-      "Veuillez fournir les 4 documents obligatoires (Fiscale, RC, CNSS, Excel).",
+      "Veuillez fournir les 3 documents PDF obligatoires (Attestation Fiscale, Registre de Commerce, CNSS).",
       400
     );
   }
 
-  // Fonction utilitaire pour enregistrer un document et son requirement
+  // Récupération des données du Stepper : soit dans req.body.stepper_data (JSON parsé), soit directement depuis req.body
+  let stepperData = req.body.stepper_data;
+  if (typeof stepperData === "string") {
+    try {
+      stepperData = JSON.parse(stepperData);
+    } catch (e) {
+      // Ignorer si ce n'est pas une chaîne JSON
+    }
+  }
+  if (!stepperData || typeof stepperData !== "object") {
+    stepperData = req.body || {};
+  }
+
+  // Sauvegarde ou mise à jour de DossierStepperInput
+  const stepperFields = {
+    dossier_id: dossier.id,
+    region_id: stepperData.region_id || "Casablanca-Settat",
+    province_id: stepperData.province_id || "Casablanca",
+    adresse_projet: stepperData.adresse_projet || "N/A",
+    gps_coordinates: stepperData.gps_coordinates || "N/A",
+    regime_foncier: stepperData.regime_foncier || "ACQUISITION",
+    titre_foncier: stepperData.titre_foncier || null,
+    nature_projet: stepperData.nature_projet || "CREATION",
+    secteur_activite: stepperData.secteur_activite || "IND-AUTO",
+    emplois_directs: stepperData.emplois_directs !== undefined ? parseInt(stepperData.emplois_directs, 10) : 1,
+    is_eco_transition: !!stepperData.is_eco_transition,
+    banque_partenaire: stepperData.banque_partenaire || "AWB",
+    capex_etudes: stepperData.capex_etudes !== undefined ? Number(stepperData.capex_etudes) : 0,
+    capex_foncier: stepperData.capex_foncier !== undefined ? Number(stepperData.capex_foncier) : 0,
+    capex_immeuble: stepperData.capex_immeuble !== undefined ? Number(stepperData.capex_immeuble) : 0,
+    capex_amenagement: stepperData.capex_amenagement !== undefined ? Number(stepperData.capex_amenagement) : 0,
+    capex_materiel: stepperData.capex_materiel !== undefined ? Number(stepperData.capex_materiel) : 0,
+    capex_divers: stepperData.capex_divers !== undefined ? Number(stepperData.capex_divers) : 0,
+    mode_financement: stepperData.mode_financement || "100_FONDS_PROPRES",
+    part_fonds_propres: stepperData.part_fonds_propres !== undefined ? Number(stepperData.part_fonds_propres) : 100,
+    montant_dette: stepperData.montant_dette !== undefined ? Number(stepperData.montant_dette) : 0,
+    annee_demarrage: stepperData.annee_demarrage !== undefined ? parseInt(stepperData.annee_demarrage, 10) : 2026,
+    ca_cible_croisiere: stepperData.ca_cible_croisiere !== undefined ? Number(stepperData.ca_cible_croisiere) : 0,
+    profil_montee_charge: stepperData.profil_montee_charge || "STANDARD",
+    ratio_cogs: stepperData.ratio_cogs !== undefined ? Number(stepperData.ratio_cogs) : 25,
+    salaire_moyen_brut: stepperData.salaire_moyen_brut !== undefined ? Number(stepperData.salaire_moyen_brut) : 0,
+    part_export: stepperData.part_export !== undefined ? Number(stepperData.part_export) : 0,
+    dette_taux: stepperData.dette_taux !== undefined && stepperData.dette_taux !== null && stepperData.dette_taux !== "" ? Number(stepperData.dette_taux) : null,
+    dette_duree: stepperData.dette_duree !== undefined && stepperData.dette_duree !== null && stepperData.dette_duree !== "" ? parseInt(stepperData.dette_duree, 10) : null,
+  };
+
+  let stepperInputRecord = await DossierStepperInput.findOne({
+    where: { dossier_id: dossier.id },
+  });
+
+  if (stepperInputRecord) {
+    await stepperInputRecord.update(stepperFields);
+  } else {
+    stepperInputRecord = await DossierStepperInput.create(stepperFields);
+  }
+
+  // Enregistrement des 3 documents dans Document et association des DocumentRequirement respectifs
   const saveDocumentAndRequirement = async (fileObj, label) => {
     const document = await Document.create({
       dossier_id: dossierId,
@@ -270,10 +332,9 @@ exports.submitAllDocuments = asyncHandler(async (req, res) => {
           ? fileObj.path.replace(/\\/g, "/").substring(fileObj.path.replace(/\\/g, "/").indexOf("uploads/"))
           : fileObj.path.replace(/\\/g, "/")
       ) : "",
-      uploader_id: req.user.id,
+      uploader_id: req.user?.id || dossier.client_id || 1,
     });
 
-    // Cherche un requirement existant avec ce label, sinon le crée
     let requirement = await DocumentRequirement.findOne({
       where: { dossier_id: dossierId, label: label },
     });
@@ -296,13 +357,43 @@ exports.submitAllDocuments = asyncHandler(async (req, res) => {
     return document;
   };
 
-  // Enregistrement des 4 fichiers
-  const docFiscale = await saveDocumentAndRequirement(fileFiscale, "Attestation de Régularité Fiscale");
-  const docRC = await saveDocumentAndRequirement(fileRC, "Registre de Commerce (RC)");
-  const docCNSS = await saveDocumentAndRequirement(fileCNSS, "Attestation d'Affiliation CNSS");
-  const docExcel = await saveDocumentAndRequirement(fileExcel, "Détails du Projet et Prévisions Financières");
+  await saveDocumentAndRequirement(fileFiscale, "Attestation de Régularité Fiscale");
+  await saveDocumentAndRequirement(fileRC, "Registre de Commerce (RC)");
+  await saveDocumentAndRequirement(fileCNSS, "Attestation d'Affiliation CNSS");
 
-  // Bascule du statut vers AI_DRAFTING
+  // Récupérer le programme associé (via test_id ou programme lié) pour obtenir math_config
+  let program = null;
+  if (dossier.test_id) {
+    const test = await TestElegibilite.findByPk(dossier.test_id);
+    if (test && test.programmesEligibles) {
+      const progs = test.programmesEligibles;
+      let firstProgId = null;
+      if (Array.isArray(progs) && progs.length > 0) {
+        firstProgId = typeof progs[0] === "object" ? progs[0].id : progs[0];
+      }
+      if (firstProgId) {
+        program = await Program.findByPk(firstProgId);
+      }
+    }
+  }
+
+  if (!program) {
+    program = await Program.findOne({
+      where: { has_volets: true },
+    });
+  }
+
+  if (!program) {
+    program = await Program.findOne();
+  }
+
+  const mathConfig = program?.math_config || null;
+
+  // Calcul déterministe des projections financières
+  const stepperPayload = stepperInputRecord.toJSON ? stepperInputRecord.toJSON() : stepperInputRecord;
+  const projections = financialEngineService.calculateCompleteProjections(stepperPayload, mathConfig);
+
+  // Bascule du statut vers AI_DRAFTING, current_step_progress = 2
   dossier.status = "AI_DRAFTING";
   dossier.current_step_progress = 2;
   await dossier.save();
@@ -316,6 +407,10 @@ exports.submitAllDocuments = asyncHandler(async (req, res) => {
         clientId: dossier.client_id,
         status: dossier.status,
       });
+      io.emit("dossier:status_updated", {
+        dossierId: dossier.id,
+        status: dossier.status,
+      });
     }
   } catch (e) {
     console.warn("Socket notification failed:", e?.message);
@@ -327,39 +422,51 @@ exports.submitAllDocuments = asyncHandler(async (req, res) => {
   try {
     await logActivity(req, {
       type: "dossier_inputs_submitted",
-      title: "Pièces téléversées & Dossier soumis pour analyse IA",
-      message: `Le client a soumis les 4 documents requis pour le dossier #${dossier.id}. Statut passé à AI_DRAFTING.`,
+      title: "Données Stepper & Documents soumis pour analyse IA",
+      message: `Le client a soumis les données du Stepper et les 3 documents requis pour le dossier #${dossier.id}. Statut passé à AI_DRAFTING.`,
       entity: { kind: "dossier", id: String(dossier.id) },
       actor: { id: String(userId), type: userRole },
     });
   } catch (logErr) {
-    console.warn("[submitAllDocuments] logActivity non-blocking warning:", logErr?.message || logErr);
+    console.warn("[submitStepperWithDocuments] logActivity non-blocking warning:", logErr?.message || logErr);
   }
 
-  // Déclenchement asynchrone vers le microservice Python (Axios)
+  // Déclenchement asynchrone non-bloquant vers le microservice FastAPI Python
   setImmediate(async () => {
     try {
-      console.log(`[Pipeline MLOps V2] Envoi du dossier #${dossier.id} au microservice Python...`);
+      console.log(`[FastAPI Trigger] Envoi du dossier #${dossier.id} vers microservice FastAPI...`);
       await axios.post("http://localhost:8000/api/v1/extract", {
         dossierId: dossier.id,
         files: {
           file_fiscale: fileFiscale.path,
           file_rc: fileRC.path,
           file_cnss: fileCNSS.path,
-          file_excel: fileExcel.path
-        }
+        },
+        financial_data: projections,
       });
-      console.log(`[Pipeline MLOps V2] Dossier #${dossier.id} envoyé avec succès au service Python.`);
+      console.log(`[FastAPI Trigger] Dossier #${dossier.id} envoyé avec succès à FastAPI.`);
     } catch (err) {
-      console.error(`[Pipeline MLOps V2 Error] Échec de la requête vers le microservice Python pour le dossier #${dossier.id}:`, err?.message || "Service Python indisponible");
+      console.error(
+        `[FastAPI Trigger Error] Échec de la requête vers FastAPI pour le dossier #${dossier.id}:`,
+        err?.message || "Service FastAPI indisponible"
+      );
     }
   });
 
   // Retourne immédiatement 202 Accepted
-  return api.ok(res, {
-    message: "Dossier soumis avec succès. L'analyse par l'IA a démarré.",
-    dossier
-  }, 202);
+  return api.ok(
+    res,
+    {
+      message: "Stepper et documents soumis avec succès. Analyse IA en cours.",
+      dossier,
+    },
+    202
+  );
+});
+
+// Délégation de submitAllDocuments vers submitStepperWithDocuments
+exports.submitAllDocuments = asyncHandler(async (req, res, next) => {
+  return exports.submitStepperWithDocuments(req, res, next);
 });
 
 // 4. Supprimer un document et le supprimer du disque + BDD + réinitialiser/supprimer la requirement associée

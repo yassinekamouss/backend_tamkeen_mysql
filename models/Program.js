@@ -69,6 +69,23 @@ const Program = sequelize.define(
         return rawValue;
       }
     },
+    has_volets: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    math_config: {
+      type: DataTypes.JSON,
+      allowNull: true,
+      get() {
+        const raw = this.getDataValue('math_config');
+        if (!raw) return null;
+        return typeof raw === 'string' ? JSON.parse(raw) : raw;
+      },
+      set(val) {
+        this.setDataValue('math_config', typeof val === 'string' ? JSON.parse(val) : val);
+      },
+    },
   },
   { tableName: "programs", timestamps: true }
 );

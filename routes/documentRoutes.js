@@ -28,7 +28,7 @@ router.delete("/:dossierId/documents/:documentId", documentController.deleteDocu
 // Déclencheur manuel : valider les pièces et passer au statut AI_DRAFTING
 router.post("/:dossierId/submit-inputs", documentController.submitInputs);
 
-// Nouvelle méthode de soumission stricte des 4 pièces
+// Nouvelle méthode de soumission stricte des 4 pièces (rétrocompatibilité)
 router.post(
   "/:dossierId/submit-all-documents",
   upload.fields([
@@ -38,6 +38,17 @@ router.post(
     { name: "file_excel", maxCount: 1 },
   ]),
   documentController.submitAllDocuments
+);
+
+// Soumission Stepper + 3 documents PDF (Flow V3 sans Excel)
+router.post(
+  "/:dossierId/stepper-submit",
+  upload.fields([
+    { name: "file_fiscale", maxCount: 1 },
+    { name: "file_rc", maxCount: 1 },
+    { name: "file_cnss", maxCount: 1 },
+  ]),
+  documentController.submitStepperWithDocuments
 );
 
 // Sélectionner un plan (Plan 1 ou Plan 2)

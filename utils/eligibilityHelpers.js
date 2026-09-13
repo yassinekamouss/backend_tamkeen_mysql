@@ -12,8 +12,10 @@ function getPrograms(programs, formData) {
       const ok = evaluate(ruleset, userProfile);
       if (ok) {
         eligiblePrograms.push({
+          id: program.id,
           name: program.name,
           link: program.link || "#",
+          has_volets: program.has_volets !== undefined ? !!program.has_volets : true,
         });
       }
     } catch (e) {
