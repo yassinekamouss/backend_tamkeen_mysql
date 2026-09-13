@@ -15,6 +15,13 @@ router.get("/:id", programController.getProgramById);
 
 // Admin protected
 router.post(
+  "/magic-rules",
+  authAdmin,
+  authorizeRole("Administrateur"),
+  programController.generateMagicRules
+);
+
+router.post(
   "/",
   authAdmin,
   authorizeRole("Administrateur"),

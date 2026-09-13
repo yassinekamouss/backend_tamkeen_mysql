@@ -3,6 +3,7 @@ const Program = require("../models/Program");
 const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
 const { logActivity } = require("../utils/activity");
+const axios = require("axios");
 
 // Add file manager utility for programs
 const fileManager = require("../utils/fileManager");
@@ -237,4 +238,65 @@ exports.getActivePrograms = asyncHandler(async (req, res) => {
  
 
   return res.status(200).json(activePrograms);
+});
+
+// Générer des règles d'éligibilité avec l'IA (Magic Rules proxy vers FastAPI)
+exports.generateMagicRules = asyncHandler(async (req, res) => {
+  const { prompt, programId, context } = req.body;
+
+  if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
+    return api.error(res, "Le prompt d'instructions est requis.", 400);
+  }
+
+  let enrichedContext = context || {};
+  if (programId) {
+    try {
+      const program = await Program.findByPk(programId);
+      if (program) {
+        enrichedContext = {
+          ...enrichedContext,
+          name: program.name,
+          description: program.description,
+        };
+      }
+    } catch (e) {
+      console.warn("[generateMagicRules] Warning fetching program context:", e.message);
+    }
+  }
+
+  const fastApiUrl = process.env.FASTAPI_URL || "http://localhost:8000";
+
+  try {
+    const response = await axios.post(
+      `${fastApiUrl}/api/v1/rules/generate`,
+      {
+        prompt: prompt.trim(),
+        context: enrichedContext,
+      },
+      {
+        timeout: 30000, // 30s timeout pour génération LLM
+        headers: { "Content-Type": "application/json" },
+      }
+    );
+
+    return res.status(200).json(response.data);
+  } catch (error) {
+    console.error("[generateMagicRules] Error forwarding to FastAPI:", error?.message);
+
+    if (error.code === "ECONNREFUSED" || error.code === "ENOTFOUND") {
+      return api.error(
+        res,
+        "Le microservice IA (FastAPI) est actuellement inaccessible. Veuillez vous assurer qu'il est démarré sur le port 8000.",
+        502
+      );
+    }
+
+    const status = error.response?.status || 500;
+    const message =
+      error.response?.data?.detail ||
+      error.response?.data?.message ||
+      "Erreur lors de la génération des règles par l'IA.";
+
+    return api.error(res, message, status);
+  }
 });

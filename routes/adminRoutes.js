@@ -28,4 +28,13 @@ router.delete("/:id", authAdmin ,authorizeRole("Administrateur"), deleteAdmin);
 router.put("/:id", authAdmin ,authorizeRole("Administrateur"), updateAdmin);
 router.post("/:id/reset-password", authAdmin ,authorizeRole("Administrateur"), resetPassword);
 
+const programController = require("../controllers/programController");
+
+router.post(
+  "/programs/magic-rules",
+  authAdmin,
+  authorizeRole("Administrateur"),
+  programController.generateMagicRules
+);
+
 module.exports = router;
