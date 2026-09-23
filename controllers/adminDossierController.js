@@ -245,10 +245,12 @@ const generatePdfInternal = async (dossierId, options = { is_draft_volet_1: fals
 
   const htmlContent = template(templateData);
 
-  // Préparer les options pour html-pdf-node
+  // Préparer les options pour html-pdf-node (Puppeteer)
   const pdfOptions = {
     format: "A4",
-    margin: { top: "20px", bottom: "20px", left: "20px", right: "20px" },
+    printBackground: true,
+    preferCSSPageSize: true,
+    margin: { top: "0px", bottom: "0px", left: "0px", right: "0px" },
     args: ["--no-sandbox", "--disable-setuid-sandbox"],
   };
   const file = { content: htmlContent };
@@ -866,7 +868,7 @@ exports.returnToClient = asyncHandler(async (req, res) => {
   }
 });
 
-// 7. POST /api/admin/dossiers/:dossierId/validate : Clôture FSM & Bascule à DELIVERED (Directive 2 : Transaction Sécurisée)
+// 7. POST /api/admin/dossiers/:dossierId/validate : Clôture FSM, Génération du PDF & Bascule à DELIVERED
 exports.validateDossier = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
 
@@ -874,49 +876,57 @@ exports.validateDossier = asyncHandler(async (req, res) => {
     return api.error(res, "ID de dossier invalide.", 400);
   }
 
-  const t = await sequelize.transaction();
+  const dossier = await Dossier.findByPk(dossierId, {
+    include: [{ model: User, as: "client" }],
+  });
 
+  if (!dossier) {
+    return api.error(res, "Dossier introuvable.", 404);
+  }
+
+  if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
+    return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
+  }
+
+  const dossierData = await DossierData.findOne({
+    where: { dossier_id: dossierId },
+  });
+
+  if (!dossierData || !dossierData.extracted_json) {
+    return api.error(
+      res,
+      "Impossible de valider un dossier qui ne possède aucun rapport IA généré.",
+      400
+    );
+  }
+
+  // 1. Génération interne automatique du livrable PDF et persistance en base de données
+  let pdfResult;
   try {
-    const dossier = await Dossier.findByPk(dossierId, {
-      include: [{ model: User, as: "client" }],
-      transaction: t,
+    pdfResult = await generatePdfInternal(dossierId, {
+      is_draft_volet_1: dossier.plan_type === "PLAN_1",
     });
+  } catch (pdfErr) {
+    console.error("[validateDossier] Erreur lors de la génération du PDF:", pdfErr);
+    return api.error(
+      res,
+      `Échec de la génération automatique du PDF de livrable: ${pdfErr.message}`,
+      500
+    );
+  }
 
-    if (!dossier) {
-      await t.rollback();
-      return api.error(res, "Dossier introuvable.", 404);
-    }
+  // 2. Bascule FSM vers DELIVERED & Validation
+  dossier.status = "DELIVERED";
+  dossier.current_step_progress = 4;
+  await dossier.save();
 
-    if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
-      await t.rollback();
-      return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
-    }
+  dossierData.is_validated_by_consultant = true;
+  await dossierData.save();
 
-    let dossierData = await DossierData.findOne({
-      where: { dossier_id: dossierId },
-      transaction: t,
-    });
-
-    if (!dossierData) {
-      await t.rollback();
-      return api.error(
-        res,
-        "Impossible de valider un dossier qui ne possède aucun rapport IA généré.",
-        400
-      );
-    }
-
-    // Bascule FSM vers DELIVERED & Validation
-    dossier.status = "DELIVERED";
-    dossier.current_step_progress = 4;
-    await dossier.save({ transaction: t });
-
-    dossierData.is_validated_by_consultant = true;
-    await dossierData.save({ transaction: t });
-
-    // Envoi d'email de confirmation sous transaction
-    const clientEmail = dossier.client?.email;
-    if (clientEmail) {
+  // 3. Envoi d'email de confirmation au client
+  const clientEmail = dossier.client?.email;
+  if (clientEmail) {
+    try {
       const emailHtml = `
         <div style="font-family: Arial, sans-serif; color: #1e293b;">
           <h2 style="color: #1e3a8a;">Votre Rapport d'Investissement est Prêt ! 🎉</h2>
@@ -934,32 +944,27 @@ exports.validateDossier = asyncHandler(async (req, res) => {
         subject: `[masubvention.ma] Votre Rapport d'Investissement #${dossier.id} est disponible !`,
         html: emailHtml,
       });
+    } catch (mailErr) {
+      console.warn("[validateDossier] Avertissement: échec envoi email client:", mailErr.message);
     }
-
-    await t.commit();
-
-    // Émission socket.io post-commit
-    const io = req.app.get("io");
-    if (io) {
-      io.emit("dossier:delivered", {
-        dossierId: dossier.id,
-        clientId: dossier.client_id,
-        status: dossier.status,
-      });
-    }
-
-    return api.ok(res, {
-      message: "Dossier validé avec succès. Le livrable final est mis à disposition du client.",
-      dossier,
-    });
-  } catch (error) {
-    await t.rollback();
-    console.error("[Transaction Error] validateDossier a échoué:", error);
-    return api.error(
-      res,
-      `Échec de la validation du dossier (Email non délivré): ${error.message}`,
-    );
   }
+
+  // 4. Émission socket.io post-livraison
+  const io = req.app.get("io");
+  if (io) {
+    io.emit("dossier:delivered", {
+      dossierId: dossier.id,
+      clientId: dossier.client_id,
+      status: dossier.status,
+    });
+  }
+
+  return api.ok(res, {
+    message: "Dossier validé et PDF généré avec succès. Le livrable final est mis à disposition du client.",
+    dossier,
+    document: pdfResult.document,
+    pdfUrl: pdfResult.pdfUrl,
+  });
 });
 
 // 8. PUT /api/admin/dossiers/:dossierId/assign : Assigner un consultant au dossier

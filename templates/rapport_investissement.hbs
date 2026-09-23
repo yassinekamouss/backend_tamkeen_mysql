@@ -6,18 +6,37 @@
 <style>
   @page {
     size: A4;
-    margin: 15mm 20mm;
+    margin: 8mm 12mm;
+  }
+  @page :first {
+    margin: 0;
   }
 
-  * { box-sizing: border-box; }
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
 
   body {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-family: 'Helvetica Neue', Helvetica, Arial, 'Noto Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
     color: #1f2937;
-    line-height: 1.4;
-    font-size: 10.5pt;
+    line-height: 1.28;
+    font-size: 8.2pt;
     margin: 0;
     padding: 0;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .report-body {
+    padding: 8mm 12mm;
+  }
+  @media print {
+    .report-body {
+      padding: 0;
+    }
   }
 
   /* ================= GESTION DES SAUTS DE PAGE ================= */
@@ -26,34 +45,96 @@
     break-after: page;
   }
 
-  .section-block {
-    page-break-inside: avoid;
-    break-inside: avoid;
-    margin-bottom: 25px;
-  }
-
-  .section-title, .subsection-title {
+  .section-title {
+    background-color: #1e3a8a;
+    color: white;
+    padding: 4.5px 11px;
+    font-size: 9pt;
+    font-weight: bold;
+    margin-top: 5px;
+    margin-bottom: 6px;
+    border-radius: 3px;
+    text-transform: uppercase;
     page-break-after: avoid;
     break-after: avoid;
   }
 
-  table, tr {
+  .subsection-title {
+    color: #1e3a8a;
+    font-size: 8.2pt;
+    font-weight: bold;
+    border-bottom: 1.5px solid #cbd5e1;
+    padding-bottom: 2px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  .section-block {
+    margin-bottom: 6px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 7.4pt;
     page-break-inside: avoid;
     break-inside: avoid;
   }
 
-  /* ================= PAGE DE GARDE ================= */
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 3px 5.5px;
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  th {
+    background-color: #1e3a8a;
+    color: #ffffff;
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: 7.2pt;
+  }
+
+  .text-right { text-align: right; }
+  .text-center { text-align: center; }
+  .font-bold { font-weight: bold; }
+  .total-row { background-color: #1e3a8a; color: #ffffff; font-weight: bold; }
+  .highlight-row { background-color: #fdecd2; font-weight: bold; }
+  .subrow { color: #475569; }
+  .subrow td:first-child { padding-left: 12px; }
+  .data-label { font-weight: bold; color: #1e293b; width: 28%; background-color: #f8fafc; }
+  .data-hint { display: block; font-weight: normal; font-style: italic; color: #64748b; font-size: 6.5pt; margin-top: 1px; }
+  .bullet-cell::before { content: "• "; color: #1e3a8a; font-weight: bold; }
+
+  /* ================= PAGE DE GARDE PLEIN ÉCRAN ================= */
   .cover-page {
     position: relative;
-    height: 267mm;
-    margin: -15mm -20mm;
-    padding: 22mm 20mm 15mm 20mm;
+    width: 100%;
+    min-height: 297mm;
+    box-sizing: border-box;
+    padding: 28mm 20mm;
+    margin: 0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     background: linear-gradient(155deg, #0b2540 0%, #123a63 45%, #0d2c4e 75%, #0a2340 100%);
     color: #ffffff;
     overflow: hidden;
+  }
+
+  @media print {
+    .cover-page {
+      width: 210mm;
+      height: 297mm;
+    }
   }
 
   .cover-page::before {
@@ -110,8 +191,8 @@
     background: rgba(255,255,255,0.06);
     border: 1px solid rgba(255,255,255,0.18);
     border-radius: 6px;
-    padding: 26px 30px;
-    margin: 30px 0;
+    padding: 24px 28px;
+    margin: 20px 0;
   }
 
   .cover-middle .label-top {
@@ -127,11 +208,11 @@
     color: #ffffff;
     font-size: 17pt;
     font-weight: 800;
-    margin: 0 0 18px 0;
+    margin: 0 0 16px 0;
   }
 
   .cover-middle .info-line {
-    font-size: 10.5pt;
+    font-size: 10pt;
     color: #e6ecf3;
     margin: 0 0 8px 0;
   }
@@ -155,61 +236,6 @@
     font-weight: 700;
     color: #c7d3e0;
   }
-
-  /* ================= CORPS DU RAPPORT ================= */
-  .section-title {
-    background-color: #1e3a8a;
-    color: white;
-    padding: 8px 15px;
-    font-size: 12pt;
-    font-weight: bold;
-    margin-top: 15px;
-    margin-bottom: 15px;
-    border-radius: 4px;
-    text-transform: uppercase;
-  }
-
-  .subsection-title {
-    color: #1e3a8a;
-    font-size: 11pt;
-    font-weight: bold;
-    border-bottom: 2px solid #cbd5e1;
-    padding-bottom: 4px;
-    margin-top: 0;
-    margin-bottom: 10px;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 9.5pt;
-  }
-
-  th, td {
-    border: 1px solid #cbd5e1;
-    padding: 7px 10px;
-    text-align: left;
-    vertical-align: middle;
-  }
-
-  th {
-    background-color: #1e3a8a;
-    color: #ffffff;
-    font-weight: bold;
-    text-transform: uppercase;
-    font-size: 9pt;
-  }
-
-  .text-right { text-align: right; }
-  .text-center { text-align: center; }
-  .font-bold { font-weight: bold; }
-  .total-row { background-color: #1e3a8a; color: #ffffff; font-weight: bold; }
-  .highlight-row { background-color: #fdecd2; font-weight: bold; }
-  .subrow { color: #475569; }
-  .subrow td:first-child { padding-left: 25px; }
-  .data-label { font-weight: bold; color: #1e293b; width: 35%; background-color: #f8fafc; }
-  .data-hint { display: block; font-weight: normal; font-style: italic; color: #64748b; font-size: 8pt; margin-top: 3px; }
-  .bullet-cell::before { content: "• "; color: #1e3a8a; font-weight: bold; }
 
   /* ================= FILIGRANE BROUILLON VOLET 1 ================= */
   .draft-watermark {
@@ -263,8 +289,7 @@
     </div>
   </div>
 
-  <div class="page-break"></div>
-
+  <div class="report-body">
   <!-- ==================== I. PRÉSENTATION GÉNÉRALE ==================== -->
   <div class="section-title">I. Présentation Générale</div>
 
@@ -313,6 +338,8 @@
       <tr><td class="data-label">Rôle sur la balance commerciale<span class="data-hint">Substitution & Exportation</span></td><td>{{impacts_socio_economiques.role_balance_commerciale}}</td></tr>
     </table>
   </div>
+
+  <div class="page-break"></div>
 
   <!-- ==================== II. PROGRAMME D'INVESTISSEMENT ==================== -->
   <div class="section-title">II. Programme d'Investissement</div>
@@ -365,7 +392,7 @@
   <div class="section-title">III. Compte de Produits et de Charges Prévisionnel (CPC)</div>
   
   <div class="section-block">
-    <table style="margin-bottom: 15px;">
+    <table>
       <thead>
         <tr>
           <th>CPC (en KMAD)</th>
@@ -382,18 +409,6 @@
         <tr><td>Dotations d'exploitation</td><td class="text-right">{{cpc.dotations_exploitation.[2026]}}</td><td class="text-right">{{cpc.dotations_exploitation.[2027]}}</td><td class="text-right">{{cpc.dotations_exploitation.[2028]}}</td><td class="text-right">{{cpc.dotations_exploitation.[2029]}}</td><td class="text-right">{{cpc.dotations_exploitation.[2030]}}</td><td class="text-right">{{cpc.dotations_exploitation.[2031]}}</td></tr>
         <tr class="font-bold"><td>Total charges d'exploitation</td><td class="text-right">{{cpc.total_charges_exploitation.[2026]}}</td><td class="text-right">{{cpc.total_charges_exploitation.[2027]}}</td><td class="text-right">{{cpc.total_charges_exploitation.[2028]}}</td><td class="text-right">{{cpc.total_charges_exploitation.[2029]}}</td><td class="text-right">{{cpc.total_charges_exploitation.[2030]}}</td><td class="text-right">{{cpc.total_charges_exploitation.[2031]}}</td></tr>
         <tr class="highlight-row"><td>RÉSULTAT D'EXPLOITATION</td><td class="text-right">{{cpc.resultat_exploitation.[2026]}}</td><td class="text-right">{{cpc.resultat_exploitation.[2027]}}</td><td class="text-right">{{cpc.resultat_exploitation.[2028]}}</td><td class="text-right">{{cpc.resultat_exploitation.[2029]}}</td><td class="text-right">{{cpc.resultat_exploitation.[2030]}}</td><td class="text-right">{{cpc.resultat_exploitation.[2031]}}</td></tr>
-      </tbody>
-    </table>
-
-    <table>
-      <thead>
-        <tr>
-          <th>CPC (en KMAD)</th>
-          <th class="text-center">2026</th><th class="text-center">2027</th><th class="text-center">2028</th>
-          <th class="text-center">2029</th><th class="text-center">2030</th><th class="text-center">2031</th>
-        </tr>
-      </thead>
-      <tbody>
         <tr class="highlight-row"><td>RÉSULTAT COURANT</td><td class="text-right">{{cpc.resultat_courant.[2026]}}</td><td class="text-right">{{cpc.resultat_courant.[2027]}}</td><td class="text-right">{{cpc.resultat_courant.[2028]}}</td><td class="text-right">{{cpc.resultat_courant.[2029]}}</td><td class="text-right">{{cpc.resultat_courant.[2030]}}</td><td class="text-right">{{cpc.resultat_courant.[2031]}}</td></tr>
         <tr class="highlight-row"><td>RÉSULTAT AVANT IMPÔTS</td><td class="text-right">{{cpc.resultat_avant_impots.[2026]}}</td><td class="text-right">{{cpc.resultat_avant_impots.[2027]}}</td><td class="text-right">{{cpc.resultat_avant_impots.[2028]}}</td><td class="text-right">{{cpc.resultat_avant_impots.[2029]}}</td><td class="text-right">{{cpc.resultat_avant_impots.[2030]}}</td><td class="text-right">{{cpc.resultat_avant_impots.[2031]}}</td></tr>
         <tr><td>Impôts sur les résultats</td><td class="text-right">{{cpc.impots_resultats.[2026]}}</td><td class="text-right">{{cpc.impots_resultats.[2027]}}</td><td class="text-right">{{cpc.impots_resultats.[2028]}}</td><td class="text-right">{{cpc.impots_resultats.[2029]}}</td><td class="text-right">{{cpc.impots_resultats.[2030]}}</td><td class="text-right">{{cpc.impots_resultats.[2031]}}</td></tr>
@@ -427,5 +442,6 @@
     </table>
   </div>
 
+  </div>
 </body>
 </html>
