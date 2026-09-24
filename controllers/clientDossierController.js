@@ -31,11 +31,11 @@ exports.createDossier = async (req, res) => {
       current_step_progress: 1,
     });
 
-    // Instanciation de la checklist par défaut
+    // Instanciation de la checklist par défaut (3 requirements obligatoires)
     await DocumentRequirement.bulkCreate([
-      { dossier_id: createdDossier.id, label: "Modèle J & Statuts", is_required: true, status: "PENDING" },
-      { dossier_id: createdDossier.id, label: "États de synthèse (3 dernières années)", is_required: true, status: "PENDING" },
-      { dossier_id: createdDossier.id, label: "Devis d'investissement", is_required: true, status: "PENDING" },
+      { dossier_id: createdDossier.id, label: "Attestation de Régularité Fiscale", is_required: true, status: "PENDING" },
+      { dossier_id: createdDossier.id, label: "Registre de Commerce (RC)", is_required: true, status: "PENDING" },
+      { dossier_id: createdDossier.id, label: "Attestation d'Affiliation CNSS", is_required: true, status: "PENDING" },
     ]);
 
     return res.status(201).json({

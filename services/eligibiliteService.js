@@ -294,24 +294,24 @@ async function verifierElegibilite(req, data, options = {}) {
         { transaction }
       );
 
-      // Instanciation de la checklist par défaut (3 requirements)
+      // Instanciation de la checklist par défaut (3 requirements obligatoires)
       await DocumentRequirement.bulkCreate(
         [
           {
             dossier_id: createdDossier.id,
-            label: "Modèle J & Statuts",
+            label: "Attestation de Régularité Fiscale",
             is_required: true,
             status: "PENDING",
           },
           {
             dossier_id: createdDossier.id,
-            label: "États de synthèse (3 dernières années)",
+            label: "Registre de Commerce (RC)",
             is_required: true,
             status: "PENDING",
           },
           {
             dossier_id: createdDossier.id,
-            label: "Devis d'investissement",
+            label: "Attestation d'Affiliation CNSS",
             is_required: true,
             status: "PENDING",
           },

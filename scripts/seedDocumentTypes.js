@@ -2,10 +2,13 @@ const { connectDB } = require("../config/db");
 const DocumentType = require("../models/DocumentType");
 
 const initialTypes = [
-  { name: "L’attestation de régularité fiscal", is_active: true },
-  { name: "Le RC", is_active: true },
-  { name: "L’attestation d’affiliation CNSS", is_active: true },
+  { name: "Attestation de Régularité Fiscale", is_active: true },
+  { name: "Registre de Commerce (RC)", is_active: true },
+  { name: "Attestation d'Affiliation CNSS", is_active: true },
+  { name: "Relevé d'identité bancaire (RIB)", is_active: true },
   { name: "Modèle word (hypothèses financières et description du projet)", is_active: true },
+  { name: "Plan d'affaires / Business Plan", is_active: true },
+  { name: "Contrat de bail ou titre foncier", is_active: true },
 ];
 
 async function seed() {

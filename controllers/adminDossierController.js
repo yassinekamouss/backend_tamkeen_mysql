@@ -11,6 +11,7 @@ const Document = require("../models/Document");
 const DocumentRequirement = require("../models/DocumentRequirement");
 const DossierData = require("../models/DossierData");
 const DossierRequest = require("../models/DossierRequest");
+const DocumentType = require("../models/DocumentType");
 const Admin = require("../models/Admin");
 const RequestMessage = require("../models/RequestMessage");
 const DossierStepperInput = require("../models/DossierStepperInput");
@@ -129,6 +130,11 @@ exports.getDossierById = asyncHandler(async (req, res) => {
             model: RequestMessage,
             as: "messages",
           },
+          {
+            model: DocumentType,
+            as: "documentType",
+            attributes: ["id", "name"],
+          },
         ],
       },
     ],
@@ -171,7 +177,7 @@ exports.renderDossierReport = asyncHandler(async (req, res) => {
   if (!dossierData || !dossierData.extracted_json) {
     return api.error(
       res,
-      "Aucune donnée extraite par l'IA disponible pour ce dossier.",
+      "Aucune donnée d'instruction préliminaire disponible pour ce dossier.",
       404
     );
   }
@@ -225,7 +231,7 @@ const generatePdfInternal = async (dossierId, options = { is_draft_volet_1: fals
   });
 
   if (!dossierData || !dossierData.extracted_json) {
-    throw new Error("Aucune donnée extraite par l'IA disponible.");
+    throw new Error("Données d'instruction du dossier non disponibles.");
   }
 
   // Compiler le HTML
@@ -668,7 +674,7 @@ exports.recalculateDossierFinancials = asyncHandler(async (req, res) => {
 // 5. POST /api/admin/dossiers/:dossierId/requests : Demande d'information/fichier (Plan 2)
 exports.createDossierRequest = asyncHandler(async (req, res) => {
   const { dossierId } = req.params;
-  const { message, input_type, importance } = req.body; // 'FILE' ou 'TEXT'
+  const { message, input_type, importance, document_type_id } = req.body; // 'FILE' ou 'TEXT'
 
   if (!message || !input_type) {
     return res.status(400).json({
@@ -693,10 +699,35 @@ exports.createDossierRequest = asyncHandler(async (req, res) => {
     });
   }
 
+  let finalDocTypeId = null;
+  let finalMessage = message.trim();
+
+  // Si c'est une demande de fichier, valider strictement qu'elle provient des types de documents configurés (/document-types)
+  if (input_type === "FILE") {
+    let docType = null;
+    if (document_type_id) {
+      docType = await DocumentType.findByPk(document_type_id);
+    }
+    if (!docType && message) {
+      docType = await DocumentType.findOne({ where: { name: message.trim() } });
+    }
+
+    if (!docType || !docType.is_active) {
+      return res.status(400).json({
+        success: false,
+        message: "Type de document non autorisé ou inactif. Seuls les types de documents configurés dans la gestion des documents sont autorisés.",
+      });
+    }
+
+    finalDocTypeId = docType.id;
+    finalMessage = docType.name;
+  }
+
   const request = await DossierRequest.create({
     dossier_id: dossierId,
+    document_type_id: finalDocTypeId,
     creator_type: "CONSULTANT",
-    message: message.trim(),
+    message: finalMessage,
     input_type,
     importance: importance || "OBLIGATOIRE",
     status: "PENDING",
@@ -705,11 +736,14 @@ exports.createDossierRequest = asyncHandler(async (req, res) => {
   await RequestMessage.create({
     request_id: request.id,
     sender_type: "CONSULTANT",
-    message: message.trim(),
+    message: finalMessage,
   });
 
   const requestWithMessages = await DossierRequest.findByPk(request.id, {
-    include: [{ model: RequestMessage, as: "messages" }],
+    include: [
+      { model: RequestMessage, as: "messages" },
+      { model: DocumentType, as: "documentType", attributes: ["id", "name"] },
+    ],
   });
 
   return res.status(201).json({ success: true, request: requestWithMessages });
@@ -895,7 +929,7 @@ exports.validateDossier = asyncHandler(async (req, res) => {
   if (!dossierData || !dossierData.extracted_json) {
     return api.error(
       res,
-      "Impossible de valider un dossier qui ne possède aucun rapport IA généré.",
+      "Impossible de valider un dossier dont le rapport d'investissement n'a pas été initialisé.",
       400
     );
   }

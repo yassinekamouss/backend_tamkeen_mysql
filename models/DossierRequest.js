@@ -17,6 +17,14 @@ const DossierRequest = sequelize.define(
         key: "id",
       },
     },
+    document_type_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: {
+        model: "document_types",
+        key: "id",
+      },
+    },
     creator_type: {
       type: DataTypes.ENUM("CLIENT", "CONSULTANT"),
       allowNull: false,

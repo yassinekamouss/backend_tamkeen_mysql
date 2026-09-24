@@ -18,7 +18,7 @@ exports.handleDossierCompletedWebhook = asyncHandler(async (req, res) => {
   console.log(`[Webhook Internal] Webhook reçu pour le dossier #${dossierId}`);
 
   if (!dossierId || !resultJson) {
-    return api.error(res, "dossierId et result_json (données IA) sont requis.", 400);
+    return api.error(res, "dossierId et result_json (données du projet) sont requis.", 400);
   }
 
   const numericDossierId = parseInt(dossierId, 10);
@@ -110,7 +110,7 @@ exports.handleDossierCompletedWebhook = asyncHandler(async (req, res) => {
               <div style="font-family: Arial, sans-serif; color: #1e293b;">
                 <h2 style="color: #1e3a8a;">Votre Rapport d'Investissement est Prêt ! 🎉</h2>
                 <p>Bonjour ${dossier.client?.prenom || dossier.client?.nom || ""},</p>
-                <p>Votre dossier d'investissement (#${dossier.id}) a été traité avec succès par notre système d'analyse automatisée.</p>
+                <p>Votre dossier d'investissement (#${dossier.id}) a été instruit et structuré avec succès par notre équipe d'experts.</p>
                 <p>Vous pouvez dès à présent consulter et télécharger votre rapport prévisionnel directement depuis votre espace client.</p>
                 <hr/>
                 <small>Équipe masubvention.ma - Tamkeen Centers © 2026</small>
@@ -184,8 +184,8 @@ exports.handleDossierCompletedWebhook = asyncHandler(async (req, res) => {
     try {
       await logActivity(req, {
         type: "dossier_ai_draft_completed",
-        title: "Rédaction IA terminée (Volet 2)",
-        message: `Le microservice Python LangGraph a terminé la génération du JSON structuré pour le dossier #${dossier.id}. Statut passé à CONSULTANT_REVIEW pour révision manuelle.`,
+        title: "Instruction préliminaire finalisée (Volet 2)",
+        message: `L'instruction préliminaire et la structuration des données pour le dossier #${dossier.id} sont terminées. Statut passé à CONSULTANT_REVIEW pour validation et finalisation par le consultant expert.`,
         entity: { kind: "dossier", id: String(dossier.id) },
         actor: { id: "MLOPS_PIPELINE", type: "SYSTEM" },
       });

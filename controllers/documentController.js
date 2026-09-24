@@ -203,8 +203,8 @@ exports.submitInputs = asyncHandler(async (req, res) => {
 
   await logActivity(req, {
     type: "dossier_inputs_submitted",
-    title: "Pièces téléversées & Dossier soumis pour analyse IA",
-    message: `Le client a finalisé le téléversement de ses pièces pour le dossier #${dossier.id}. Statut passé à AI_DRAFTING.`,
+    title: "Pièces téléversées & Dossier transmis pour instruction",
+    message: `Le client a finalisé le téléversement de ses pièces pour le dossier #${dossier.id}. Phase d'instruction initiée.`,
     entity: { kind: "dossier", id: String(dossier.id) },
     actor: { id: String(req.user.id), type: req.user.role },
   });
@@ -217,7 +217,7 @@ exports.submitInputs = asyncHandler(async (req, res) => {
   });
 
   return api.ok(res, {
-    message: "Dossier soumis avec succès. L'analyse et la génération par l'IA ont été démarrées.",
+    message: "Dossier soumis avec succès. L'instruction technique et la modélisation financière ont été initiées.",
     dossier,
   });
 });
@@ -422,8 +422,8 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   try {
     await logActivity(req, {
       type: "dossier_inputs_submitted",
-      title: "Données Stepper & Documents soumis pour analyse IA",
-      message: `Le client a soumis les données du Stepper et les 3 documents requis pour le dossier #${dossier.id}. Statut passé à AI_DRAFTING.`,
+      title: "Données du projet & Documents transmis pour instruction",
+      message: `Le client a soumis les données du projet et les documents requis pour le dossier #${dossier.id}. Instruction et modélisation financière en cours.`,
       entity: { kind: "dossier", id: String(dossier.id) },
       actor: { id: String(userId), type: userRole },
     });
@@ -457,7 +457,7 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   return api.ok(
     res,
     {
-      message: "Stepper et documents soumis avec succès. Analyse IA en cours.",
+      message: "Dossier et pièces soumis avec succès. Instruction technique et financière en cours.",
       dossier,
     },
     202
