@@ -58,6 +58,43 @@ function deepSanitizeArabic(obj) {
   return obj;
 }
 
+function stripMarkdown(text) {
+  if (!text || typeof text !== "string") return text || "";
+  const lines = text.split("\n");
+  const cleanedLines = [];
+  for (let line of lines) {
+    let l = line.trim();
+    if (!l) continue;
+    // Supprimer les en-têtes préambules parasites
+    if (/^\*?DOSSIER D'ARGUMENTATION/i.test(l)) continue;
+    if (/Soumis à la Commission Régionale/i.test(l)) continue;
+    if (/Cadre de référence\s*:/i.test(l)) continue;
+    if (/^[-=_*]{3,}$/.test(l)) continue;
+    // Supprimer les lignes de tableau markdown
+    if (l.startsWith("|") && l.endsWith("|")) {
+      if (/^\|[\s\-:|]+\|$/.test(l)) continue;
+      const parts = l.split("|").map((p) => p.trim()).filter(Boolean);
+      if (parts.length >= 2) {
+        if (/critère|réponse|indicateur/i.test(parts[0])) continue;
+        l = `${parts[0]} : ${parts[1]}`;
+      } else if (parts.length === 1) {
+        l = parts[0];
+      }
+    }
+    // Supprimer les balises de titres
+    l = l.replace(/^#{1,6}\s*/, "");
+    l = l.replace(/^\d+\.\d+\.?\s*/, "");
+    // Supprimer gras et italique markdown
+    l = l.replace(/\*\*([^*]+)\*\*/g, "$1");
+    l = l.replace(/\*([^*]+)\*/g, "$1");
+    l = l.replace(/\*\*/g, "").replace(/\*/g, "");
+    // Supprimer puces début de ligne
+    l = l.replace(/^[-+•]\s*/, "");
+    if (l) cleanedLines.push(l);
+  }
+  return cleanedLines.join("\n\n").replace(/[ \t]+/g, " ").trim();
+}
+
 /**
  * POST /api/internal/webhook/dossier-completed
  * Réception du webhook asynchrone depuis le microservice Python (FastAPI / LangGraph)
@@ -118,6 +155,19 @@ exports.handleDossierCompletedWebhook = asyncHandler(async (req, res) => {
   }
   if (proj.banque_partenaire && BANK_LABELS[proj.banque_partenaire]) {
     proj.banque_partenaire = BANK_LABELS[proj.banque_partenaire];
+  }
+  if (proj.description) {
+    proj.description = stripMarkdown(proj.description);
+  }
+  if (cleanJson.narrative_report && typeof cleanJson.narrative_report === "object") {
+    for (const k of Object.keys(cleanJson.narrative_report)) {
+      cleanJson.narrative_report[k] = stripMarkdown(cleanJson.narrative_report[k]);
+    }
+  }
+  if (cleanJson.argumentaires && typeof cleanJson.argumentaires === "object") {
+    for (const k of Object.keys(cleanJson.argumentaires)) {
+      cleanJson.argumentaires[k] = stripMarkdown(cleanJson.argumentaires[k]);
+    }
   }
 
   // Historique CA

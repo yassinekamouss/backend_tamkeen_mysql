@@ -278,6 +278,8 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   }
 
   // Sauvegarde ou mise à jour de TpmeStepperInput
+  const parseBool = (val) => val === true || val === "true" || val === 1 || val === "1";
+
   const stepperFields = {
     dossier_id: dossier.id,
     region_id: stepperData.region_id || "Casablanca-Settat",
@@ -287,9 +289,14 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
     regime_foncier: stepperData.regime_foncier || "ACQUISITION",
     titre_foncier: stepperData.titre_foncier || null,
     nature_projet: stepperData.nature_projet || "CREATION",
-    secteur_activite: stepperData.secteur_activite || "IND-AUTO",
+    secteur_activite: stepperData.secteur_activite || "MANUF",
+    branche_activite: stepperData.branche_activite || "MANUF-19",
     emplois_directs: stepperData.emplois_directs !== undefined ? parseInt(stepperData.emplois_directs, 10) : 1,
-    is_eco_transition: !!stepperData.is_eco_transition,
+    is_activite_prioritaire: parseBool(
+      stepperData.is_activite_prioritaire !== undefined
+        ? stepperData.is_activite_prioritaire
+        : (stepperData.is_eco_transition !== undefined ? stepperData.is_eco_transition : req.body.is_activite_prioritaire)
+    ),
     banque_partenaire: stepperData.banque_partenaire || "AWB",
     capex_etudes: stepperData.capex_etudes !== undefined ? Number(stepperData.capex_etudes) : 0,
     capex_foncier: stepperData.capex_foncier !== undefined ? Number(stepperData.capex_foncier) : 0,

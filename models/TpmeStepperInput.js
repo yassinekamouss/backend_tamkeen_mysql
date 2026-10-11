@@ -49,20 +49,8 @@ const TpmeStepperInput = sequelize.define(
       allowNull: false,
     },
     secteur_activite: {
-    branche_activite: {
       type: DataTypes.STRING(100),
       allowNull: false,
-    },
-      type: DataTypes.STRING(100),
-    branche_activite: {
-      type: DataTypes.STRING(100),
-      allowNull: false,
-    },
-      allowNull: false,
-    branche_activite: {
-      type: DataTypes.STRING(100),
-      allowNull: false,
-    },
     },
     branche_activite: {
       type: DataTypes.STRING(100),
