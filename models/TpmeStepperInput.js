@@ -1,8 +1,8 @@
 const { DataTypes } = require("sequelize");
 const { sequelize } = require("../config/db");
 
-const DossierStepperInput = sequelize.define(
-  "DossierStepperInput",
+const TpmeStepperInput = sequelize.define(
+  "TpmeStepperInput",
   {
     id: {
       type: DataTypes.INTEGER,
@@ -49,6 +49,22 @@ const DossierStepperInput = sequelize.define(
       allowNull: false,
     },
     secteur_activite: {
+    branche_activite: {
+      type: DataTypes.STRING(100),
+      allowNull: false,
+    },
+      type: DataTypes.STRING(100),
+    branche_activite: {
+      type: DataTypes.STRING(100),
+      allowNull: false,
+    },
+      allowNull: false,
+    branche_activite: {
+      type: DataTypes.STRING(100),
+      allowNull: false,
+    },
+    },
+    branche_activite: {
       type: DataTypes.STRING(100),
       allowNull: false,
     },
@@ -56,7 +72,7 @@ const DossierStepperInput = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: false,
     },
-    is_eco_transition: {
+    is_activite_prioritaire: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
@@ -147,9 +163,9 @@ const DossierStepperInput = sequelize.define(
     },
   },
   {
-    tableName: "dossier_stepper_inputs",
+    tableName: "tpme_stepper_inputs",
     timestamps: true,
   }
 );
 
-module.exports = DossierStepperInput;
+module.exports = TpmeStepperInput;

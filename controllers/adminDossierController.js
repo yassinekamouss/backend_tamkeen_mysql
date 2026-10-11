@@ -14,7 +14,7 @@ const DossierRequest = require("../models/DossierRequest");
 const DocumentType = require("../models/DocumentType");
 const Admin = require("../models/Admin");
 const RequestMessage = require("../models/RequestMessage");
-const DossierStepperInput = require("../models/DossierStepperInput");
+const TpmeStepperInput = require("../models/TpmeStepperInput");
 const Program = require("../models/Program");
 const TestElegibilite = require("../models/TestElegibilite");
 const financialEngineService = require("../services/financialEngineService");
@@ -162,6 +162,169 @@ exports.getDossierById = asyncHandler(async (req, res) => {
 });
 
 // 3. GET /api/admin/dossiers/:dossierId/render-report : Rendu HTML Handlebars (Directive 1 : Format wrapper API)
+function deepSanitizeArabic(obj) {
+  if (typeof obj === "string") {
+    let cleaned = obj.replace(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g, "");
+    cleaned = cleaned.replace(/\(\s*[:\-]*\s*\)/g, "");
+    cleaned = cleaned.replace(/-\s*-+/g, "-");
+    cleaned = cleaned.replace(/[ \t]+/g, " ").trim();
+    return cleaned.length >= 2 ? cleaned : "Non renseigné";
+  } else if (Array.isArray(obj)) {
+    return obj.map(deepSanitizeArabic);
+  } else if (obj && typeof obj === "object") {
+    const res = {};
+    for (const k of Object.keys(obj)) {
+      res[k] = deepSanitizeArabic(obj[k]);
+    }
+    return res;
+  }
+  return obj;
+}
+
+/**
+ * Prépare et consolide les données du rapport d'investissement
+ * Calcule automatiquement les projections financières si absentes et persiste en base
+ */
+const prepareDossierReportData = async (dossierId, options = { is_draft_volet_1: false }) => {
+  const numericDossierId = parseInt(dossierId, 10);
+  if (isNaN(numericDossierId) || numericDossierId <= 0) {
+    throw new Error("ID de dossier invalide.");
+  }
+
+  const dossier = await Dossier.findByPk(numericDossierId, {
+    include: [
+      { model: User, as: "client" },
+      { model: TpmeStepperInput, as: "stepperInputs" },
+    ],
+  });
+  if (!dossier) {
+    throw new Error(`Dossier #${numericDossierId} introuvable.`);
+  }
+
+  const dossierData = await DossierData.findOne({
+    where: { dossier_id: numericDossierId },
+  });
+
+  if (!dossierData || !dossierData.extracted_json) {
+    throw new Error("Données d'instruction du dossier non disponibles.");
+  }
+
+  const templatePath = path.join(__dirname, "..", "templates", "rapport_investissement.hbs");
+  if (!fs.existsSync(templatePath)) {
+    throw new Error("Template Handlebars du rapport introuvable.");
+  }
+
+  const templateSource = fs.readFileSync(templatePath, "utf-8");
+  const template = handlebars.compile(templateSource);
+
+  // Fusion des données avec filigrane conditionnel
+  const rawData = {
+    ...(typeof dossierData.extracted_json === "object" ? dossierData.extracted_json : {}),
+    is_draft_volet_1: !!options.is_draft_volet_1,
+  };
+
+  // Vérification de la présence des projections financières (Programme d'investissement, CPC, Impacts)
+  const hasCpc = rawData.cpc && Object.keys(rawData.cpc).length > 0 && rawData.cpc.ca;
+  const hasPlanning = rawData.programme_investissement?.planning && Object.keys(rawData.programme_investissement.planning).length > 0;
+
+  if (!hasCpc || !hasPlanning) {
+    let stepper = dossier.stepperInputs;
+    if (!stepper) {
+      stepper = await TpmeStepperInput.findOne({ where: { dossier_id: numericDossierId } });
+    }
+    const stepperPayload = stepper ? (stepper.toJSON ? stepper.toJSON() : stepper) : { dossier_id: numericDossierId };
+
+    // Fallback intelligent si le stepper en base n'a pas encore toutes les informations saisies
+    if (!stepperPayload.capex_materiel && rawData.programme_investissement?.rubriques) {
+      const rub = rawData.programme_investissement.rubriques;
+      stepperPayload.capex_materiel = rub.equipements || rub.materiel || 0;
+      stepperPayload.capex_amenagement = rub.amenagements || 0;
+      stepperPayload.capex_etudes = rub.frais_etudes || 0;
+      stepperPayload.capex_foncier = rub.foncier_prive || 0;
+      stepperPayload.capex_immeuble = rub.foncier_loyer || 0;
+    }
+    if (!stepperPayload.emplois_directs && rawData.impacts_socio_economiques?.emplois_directs) {
+      stepperPayload.emplois_directs = rawData.impacts_socio_economiques.emplois_directs;
+    }
+    if (!stepperPayload.region_id && rawData.presentation_generale?.projet?.region) {
+      stepperPayload.region_id = rawData.presentation_generale.projet.region;
+    }
+    if (!stepperPayload.province_id && rawData.presentation_generale?.projet?.lieu_realisation) {
+      stepperPayload.province_id = rawData.presentation_generale.projet.lieu_realisation;
+    }
+    if (!stepperPayload.ca_cible_croisiere) {
+      stepperPayload.ca_cible_croisiere = 4000000;
+    }
+    if (!stepperPayload.annee_demarrage) {
+      stepperPayload.annee_demarrage = 2026;
+    }
+
+    let program = null;
+    if (dossier.test_id) {
+      const test = await TestElegibilite.findByPk(dossier.test_id);
+      if (test && test.programmesEligibles) {
+        const progs = test.programmesEligibles;
+        const firstProgId = Array.isArray(progs) && progs.length > 0
+          ? (typeof progs[0] === "object" ? progs[0].id : progs[0])
+          : null;
+        if (firstProgId) {
+          program = await Program.findByPk(firstProgId);
+        }
+      }
+    }
+    if (!program) {
+      program = await Program.findOne({ where: { has_volets: true } }) || await Program.findOne();
+    }
+    const mathConfig = program?.math_config || null;
+
+    const projections = financialEngineService.calculateCompleteProjections(stepperPayload, mathConfig);
+    if (!rawData.programme_investissement) {
+      rawData.programme_investissement = projections.programme_investissement;
+    } else {
+      if (!rawData.programme_investissement.rubriques || Object.keys(rawData.programme_investissement.rubriques).length === 0) {
+        rawData.programme_investissement.rubriques = projections.programme_investissement.rubriques;
+      }
+      if (!rawData.programme_investissement.planning || Object.keys(rawData.programme_investissement.planning).length === 0) {
+        rawData.programme_investissement.planning = projections.programme_investissement.planning;
+      }
+      if (!rawData.programme_investissement.financement || Object.keys(rawData.programme_investissement.financement).length === 0) {
+        rawData.programme_investissement.financement = projections.programme_investissement.financement;
+      }
+      if (!rawData.programme_investissement.total_mad) {
+        rawData.programme_investissement.total_mad = projections.programme_investissement.total_mad;
+      }
+    }
+    if (!hasCpc) {
+      rawData.cpc = projections.cpc;
+    }
+    if (!rawData.impacts_socio_economiques?.ca_global) {
+      rawData.impacts_socio_economiques = projections.impacts_socio_economiques;
+    }
+    if (!rawData.synthese_primes) {
+      rawData.synthese_primes = projections.synthese_primes;
+    }
+
+    // Persistance automatique en base de données pour synchroniser l'éditeur consultant
+    try {
+      dossierData.extracted_json = rawData;
+      await dossierData.save();
+    } catch (saveErr) {
+      console.warn("[prepareDossierReportData] Erreur lors de la sauvegarde des projections complétées:", saveErr.message);
+    }
+  }
+
+  const templateData = deepSanitizeArabic(rawData);
+  const htmlContent = template(templateData);
+
+  return {
+    dossier,
+    dossierData,
+    templateData,
+    htmlContent,
+  };
+};
+
+// 3. GET /api/admin/dossiers/:dossierId/render-report : Rendu HTML Handlebars (Directive 1 : Format wrapper API)
 exports.renderDossierReport = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
 
@@ -169,37 +332,13 @@ exports.renderDossierReport = asyncHandler(async (req, res) => {
     return api.error(res, "ID de dossier invalide.", 400);
   }
 
-  const dossierData = await DossierData.findOne({
-    where: { dossier_id: dossierId },
-    include: [{ model: Dossier, as: "dossier" }]
+  const { dossier, htmlContent } = await prepareDossierReportData(dossierId, {
+    is_draft_volet_1: false,
   });
 
-  if (!dossierData || !dossierData.extracted_json) {
-    return api.error(
-      res,
-      "Aucune donnée d'instruction préliminaire disponible pour ce dossier.",
-      404
-    );
-  }
-
-  if (dossierData.dossier && req.user && req.user.role === "Consultant" && String(dossierData.dossier.consultant_id) !== String(req.user.id)) {
+  if (dossier && req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
     return api.error(res, "Accès refusé : ce dossier ne vous est pas assigné.", 403);
   }
-
-  const templatePath = path.join(
-    __dirname,
-    "..",
-    "templates",
-    "rapport_investissement.hbs"
-  );
-
-  if (!fs.existsSync(templatePath)) {
-    return api.error(res, "Template Handlebars du rapport introuvable.", 500);
-  }
-
-  const templateSource = fs.readFileSync(templatePath, "utf-8");
-  const template = handlebars.compile(templateSource);
-  const htmlContent = template(dossierData.extracted_json);
 
   // Directive 1 : Envelopper la réponse dans le format standardisé API { success: true, data: { htmlContent } }
   return api.ok(res, {
@@ -219,37 +358,7 @@ const generatePdfInternal = async (dossierId, options = { is_draft_volet_1: fals
     throw new Error("ID de dossier invalide.");
   }
 
-  const dossier = await Dossier.findByPk(numericDossierId, {
-    include: [{ model: User, as: "client" }],
-  });
-  if (!dossier) {
-    throw new Error(`Dossier #${numericDossierId} introuvable.`);
-  }
-
-  const dossierData = await DossierData.findOne({
-    where: { dossier_id: numericDossierId },
-  });
-
-  if (!dossierData || !dossierData.extracted_json) {
-    throw new Error("Données d'instruction du dossier non disponibles.");
-  }
-
-  // Compiler le HTML
-  const templatePath = path.join(__dirname, "..", "templates", "rapport_investissement.hbs");
-  if (!fs.existsSync(templatePath)) {
-    throw new Error("Template Handlebars du rapport introuvable.");
-  }
-
-  const templateSource = fs.readFileSync(templatePath, "utf-8");
-  const template = handlebars.compile(templateSource);
-
-  // Fusion des données avec filigrane conditionnel
-  const templateData = {
-    ...(typeof dossierData.extracted_json === "object" ? dossierData.extracted_json : {}),
-    is_draft_volet_1: !!options.is_draft_volet_1,
-  };
-
-  const htmlContent = template(templateData);
+  const { dossier, htmlContent } = await prepareDossierReportData(numericDossierId, options);
 
   // Préparer les options pour html-pdf-node (Puppeteer)
   const pdfOptions = {
@@ -499,7 +608,7 @@ exports.recalculateDossierFinancials = asyncHandler(async (req, res) => {
   // 1. Récupération du dossier avec ses relations clés
   const dossier = await Dossier.findByPk(dossierId, {
     include: [
-      { model: DossierStepperInput, as: "stepperInputs" },
+      { model: TpmeStepperInput, as: "stepperInputs" },
       { model: DossierData, as: "dossierData" },
       { model: TestElegibilite, as: "testElegibilite" },
     ],
@@ -587,7 +696,7 @@ exports.recalculateDossierFinancials = asyncHandler(async (req, res) => {
       dette_taux: req.body.dette_taux !== undefined ? req.body.dette_taux : null,
       dette_duree: req.body.dette_duree !== undefined ? req.body.dette_duree : null,
     };
-    stepperInputs = await DossierStepperInput.create(initialData);
+    stepperInputs = await TpmeStepperInput.create(initialData);
   } else {
     // Mise à jour si des surcharges sont envoyées
     const modifiableFields = [

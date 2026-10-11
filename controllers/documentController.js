@@ -10,9 +10,10 @@ const asyncHandler = require("../utils/asyncHandler");
 const { logActivity } = require("../utils/activity");
 const axios = require("axios");
 const { Op } = require("sequelize");
-const DossierStepperInput = require("../models/DossierStepperInput");
+const TpmeStepperInput = require("../models/TpmeStepperInput");
 const Program = require("../models/Program");
 const TestElegibilite = require("../models/TestElegibilite");
+const User = require("../models/User");
 const financialEngineService = require("../services/financialEngineService");
 
 // 1. Récupérer la checklist dynamique d'un dossier
@@ -276,7 +277,7 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
     stepperData = req.body || {};
   }
 
-  // Sauvegarde ou mise à jour de DossierStepperInput
+  // Sauvegarde ou mise à jour de TpmeStepperInput
   const stepperFields = {
     dossier_id: dossier.id,
     region_id: stepperData.region_id || "Casablanca-Settat",
@@ -309,14 +310,14 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
     dette_duree: stepperData.dette_duree !== undefined && stepperData.dette_duree !== null && stepperData.dette_duree !== "" ? parseInt(stepperData.dette_duree, 10) : null,
   };
 
-  let stepperInputRecord = await DossierStepperInput.findOne({
+  let stepperInputRecord = await TpmeStepperInput.findOne({
     where: { dossier_id: dossier.id },
   });
 
   if (stepperInputRecord) {
     await stepperInputRecord.update(stepperFields);
   } else {
-    stepperInputRecord = await DossierStepperInput.create(stepperFields);
+    stepperInputRecord = await TpmeStepperInput.create(stepperFields);
   }
 
   // Enregistrement des 3 documents dans Document et association des DocumentRequirement respectifs
@@ -435,6 +436,9 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   setImmediate(async () => {
     try {
       console.log(`[FastAPI Trigger] Envoi du dossier #${dossier.id} vers microservice FastAPI...`);
+      const clientUser = await User.findByPk(dossier.client_id || req.user?.id || req.client?.id);
+      const testRecord = dossier.test_id ? await TestElegibilite.findByPk(dossier.test_id) : null;
+
       await axios.post("http://localhost:8000/api/v1/extract", {
         dossierId: dossier.id,
         files: {
@@ -443,6 +447,16 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
           file_cnss: fileCNSS.path,
         },
         financial_data: projections,
+        stepper_data: stepperFields,
+        test_data: testRecord ? (testRecord.toJSON ? testRecord.toJSON() : testRecord) : null,
+        client_info: clientUser ? {
+          id: clientUser.id,
+          nom: clientUser.nom,
+          prenom: clientUser.prenom,
+          nomEntreprise: clientUser.nomEntreprise,
+          telephones: clientUser.telephones,
+          email: clientUser.email,
+        } : null,
       });
       console.log(`[FastAPI Trigger] Dossier #${dossier.id} envoyé avec succès à FastAPI.`);
     } catch (err) {

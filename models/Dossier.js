@@ -33,6 +33,14 @@ const Dossier = sequelize.define(
         key: "id",
       },
     },
+    program_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: {
+        model: "programs",
+        key: "id",
+      },
+    },
     plan_type: {
       type: DataTypes.ENUM("PLAN_1", "PLAN_2"),
       allowNull: false,

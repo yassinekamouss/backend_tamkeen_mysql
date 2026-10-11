@@ -2,7 +2,7 @@ const { sequelize } = require("../config/db");
 const User = require("./User");
 const Dossier = require("./Dossier");
 const DossierData = require("./DossierData");
-const DossierStepperInput = require("./DossierStepperInput");
+const TpmeStepperInput = require("./TpmeStepperInput");
 const Document = require("./Document");
 const DocumentRequirement = require("./DocumentRequirement");
 const DossierRequest = require("./DossierRequest");
@@ -76,12 +76,12 @@ DossierData.belongsTo(Dossier, {
   foreignKey: "dossier_id",
 });
 
-// Dossier <-> DossierStepperInput (1-to-1)
-Dossier.hasOne(DossierStepperInput, {
+// Dossier <-> TpmeStepperInput (1-to-1)
+Dossier.hasOne(TpmeStepperInput, {
   as: "stepperInputs",
   foreignKey: "dossier_id",
 });
-DossierStepperInput.belongsTo(Dossier, {
+TpmeStepperInput.belongsTo(Dossier, {
   as: "dossier",
   foreignKey: "dossier_id",
 });
@@ -155,9 +155,10 @@ DossierRequest.belongsTo(DocumentType, {
 module.exports = {
   sequelize,
   User,
+  Admin,
   Dossier,
   DossierData,
-  DossierStepperInput,
+  TpmeStepperInput,
   Document,
   DocumentRequirement,
   DossierRequest,
