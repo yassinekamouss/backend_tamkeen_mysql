@@ -18,11 +18,13 @@ const TpmeStepperInput = require("../models/TpmeStepperInput");
 const Program = require("../models/Program");
 const TestElegibilite = require("../models/TestElegibilite");
 const financialEngineService = require("../services/financialEngineService");
+const dossierPipelineService = require("../services/dossierPipelineService");
 
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
 const { logActivity } = require("../utils/activity");
 const html_to_pdf = require("html-pdf-node");
+const axios = require("axios");
 
 // Configuration du transporteur Nodemailer pour les transactions
 const transporter = nodemailer.createTransport({
@@ -123,6 +125,10 @@ exports.getDossierById = asyncHandler(async (req, res) => {
         as: "dossierData",
       },
       {
+        model: TpmeStepperInput,
+        as: "stepperInputs",
+      },
+      {
         model: DossierRequest,
         as: "dossierRequests",
         include: [
@@ -152,6 +158,18 @@ exports.getDossierById = asyncHandler(async (req, res) => {
 
   if (!dossier) {
     return api.error(res, "Dossier introuvable.", 404);
+  }
+
+  // Auto-initialisation défensive si les données d'instruction ne sont pas encore calculées
+  if ((!dossier.dossierData || !dossier.dossierData.extracted_json) && dossier.status !== "PLAN_SELECTION") {
+    try {
+      const initializedData = await dossierPipelineService.ensureDossierDataInitialized(dossierId);
+      if (initializedData) {
+        dossier.setDataValue("dossierData", initializedData);
+      }
+    } catch (initErr) {
+      console.warn("[getDossierById] Auto-initialisation DossierData avertissement:", initErr.message);
+    }
   }
 
   if (req.user && req.user.role === "Consultant" && String(dossier.consultant_id) !== String(req.user.id)) {
@@ -201,9 +219,13 @@ const prepareDossierReportData = async (dossierId, options = { is_draft_volet_1:
     throw new Error(`Dossier #${numericDossierId} introuvable.`);
   }
 
-  const dossierData = await DossierData.findOne({
+  let dossierData = await DossierData.findOne({
     where: { dossier_id: numericDossierId },
   });
+
+  if (!dossierData || !dossierData.extracted_json) {
+    dossierData = await dossierPipelineService.ensureDossierDataInitialized(numericDossierId);
+  }
 
   if (!dossierData || !dossierData.extracted_json) {
     throw new Error("Données d'instruction du dossier non disponibles.");
@@ -1151,6 +1173,485 @@ exports.assignDossier = asyncHandler(async (req, res) => {
 
   return api.ok(res, {
     message: "Dossier assigné avec succès.",
+    dossier,
+  });
+});
+
+// 9. POST /api/admin/dossiers/:dossierId/fast-track-deliver : Expédition rapide 1-clic pour Plan 1
+exports.fastTrackDeliver = asyncHandler(async (req, res) => {
+  const dossierId = parseInt(req.params.dossierId, 10);
+  if (isNaN(dossierId) || dossierId <= 0) {
+    return api.error(res, "ID de dossier invalide.", 400);
+  }
+
+  const dossier = await Dossier.findByPk(dossierId, {
+    include: [{ model: User, as: "client" }],
+  });
+
+  if (!dossier) return api.error(res, "Dossier introuvable.", 404);
+
+  // 1. Génération interne automatique du livrable PDF
+  let pdfResult;
+  try {
+    pdfResult = await generatePdfInternal(dossierId, {
+      is_draft_volet_1: true,
+    });
+  } catch (pdfErr) {
+    console.error("[fastTrackDeliver] Erreur génération PDF:", pdfErr);
+    return api.error(res, `Échec génération rapide: ${pdfErr.message}`, 500);
+  }
+
+  // 2. Bascule FSM vers DELIVERED
+  dossier.status = "DELIVERED";
+  dossier.current_step_progress = 4;
+  await dossier.save();
+
+  // 3. Email client
+  const clientEmail = dossier.client?.email;
+  if (clientEmail) {
+    try {
+      const emailHtml = `
+        <div style="font-family: Arial, sans-serif; color: #1e293b;">
+          <h2 style="color: #1e3a8a;">Votre Livrable Fast-Track est disponible ! ⚡</h2>
+          <p>Bonjour ${dossier.client?.prenom || dossier.client?.nom || ""},</p>
+          <p>Votre rapport d'éligibilité et d'investissement (#${dossier.id}) a été généré avec succès.</p>
+          <p>Vous pouvez dès à présent le télécharger directement depuis votre espace personnel.</p>
+          <hr/>
+          <small>Équipe masubvention.ma © 2026</small>
+        </div>
+      `;
+      await transporter.sendMail({
+        from: process.env.FROM_EMAIL,
+        to: clientEmail,
+        subject: `[masubvention.ma] Votre Livrable #${dossier.id} est prêt !`,
+        html: emailHtml,
+      });
+    } catch (mailErr) {
+      console.warn("[fastTrackDeliver] Notification email échouée:", mailErr.message);
+    }
+  }
+
+  // 4. Émission Socket.IO
+  const io = req.app.get("io");
+  if (io) {
+    io.emit("dossier:delivered", {
+      dossierId: dossier.id,
+      clientId: dossier.client_id,
+      status: dossier.status,
+    });
+  }
+
+  await logActivity(req, {
+    type: "dossier_fast_track_delivered",
+    title: "Livrable Fast-Track expédié",
+    message: `Livrable Plan 1 généré et expédié au client en 1 clic pour le dossier #${dossierId}.`,
+    entity: { kind: "dossier", id: String(dossierId) },
+    actor: { id: String(req.user?.id || req.admin?.id), type: req.user?.role || "ADMIN" },
+  });
+
+  return api.ok(res, {
+    message: "Livrable généré et expédié au client avec succès.",
+    dossier,
+    document: pdfResult.document,
+    pdfUrl: pdfResult.pdfUrl,
+  });
+});
+
+// 10. PUT /api/admin/dossiers/:dossierId/stepper-update : Sauvegarde ou édition du Stepper par le consultant
+exports.consultantSaveStepper = asyncHandler(async (req, res) => {
+  const dossierId = parseInt(req.params.dossierId, 10);
+  if (isNaN(dossierId) || dossierId <= 0) {
+    return api.error(res, "ID de dossier invalide.", 400);
+  }
+
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) return api.error(res, "Dossier introuvable.", 404);
+
+  // 1. Parsing sécurisé de stepperData (JSON string ou object)
+  let stepperData = req.body.stepperData;
+  if (typeof stepperData === "string") {
+    try {
+      stepperData = JSON.parse(stepperData);
+    } catch (e) {
+      return api.error(res, "Format JSON de stepperData invalide.", 400);
+    }
+  }
+
+  if (!stepperData || typeof stepperData !== "object") {
+    return api.error(res, "Données du stepper requises.", 400);
+  }
+
+  // 2. Parsing de referencedFiles (sélection de documents client déjà existants)
+  let referencedFiles = req.body.referencedFiles || {};
+  if (typeof referencedFiles === "string") {
+    try {
+      referencedFiles = JSON.parse(referencedFiles);
+    } catch (e) {
+      referencedFiles = {};
+    }
+  }
+
+  const autoAdvance = req.body.autoAdvance === true || req.body.autoAdvance === "true";
+  const triggerMlops = req.body.triggerMlops === true || req.body.triggerMlops === "true" || autoAdvance;
+
+  // 3. Persistance dans TpmeStepperInput
+  let stepperInputRecord = await TpmeStepperInput.findOne({
+    where: { dossier_id: dossierId },
+  });
+
+  if (stepperInputRecord) {
+    await stepperInputRecord.update(stepperData);
+  } else {
+    stepperInputRecord = await TpmeStepperInput.create({
+      dossier_id: dossierId,
+      ...stepperData,
+    });
+  }
+
+  // 4. Gestion des fichiers téléversés directement par le consultant
+  const uploadedFiscale = req.files?.file_fiscale?.[0];
+  const uploadedRC = req.files?.file_rc?.[0];
+  const uploadedCNSS = req.files?.file_cnss?.[0];
+
+  const saveOrLinkDocument = async (fileObj, label) => {
+    if (!fileObj) return null;
+    const cleanPath = fileObj.path ? (
+      fileObj.path.replace(/\\/g, "/").indexOf("uploads/") !== -1
+        ? fileObj.path.replace(/\\/g, "/").substring(fileObj.path.replace(/\\/g, "/").indexOf("uploads/"))
+        : fileObj.path.replace(/\\/g, "/")
+    ) : "";
+
+    const doc = await Document.create({
+      dossier_id: dossierId,
+      filename: fileObj.filename,
+      original_name: fileObj.originalname,
+      mime_type: fileObj.mimetype,
+      file_size: fileObj.size,
+      file_path: cleanPath,
+      uploader_id: req.user?.id || req.admin?.id || dossier.client_id || 1,
+    });
+
+    let reqItem = await DocumentRequirement.findOne({
+      where: { dossier_id: dossierId, label },
+    });
+
+    if (reqItem) {
+      reqItem.uploaded_document_id = doc.id;
+      reqItem.status = "UPLOADED";
+      reqItem.is_required = true;
+      await reqItem.save();
+    } else {
+      await DocumentRequirement.create({
+        dossier_id: dossierId,
+        label,
+        is_required: true,
+        status: "UPLOADED",
+        uploaded_document_id: doc.id,
+      });
+    }
+
+    return doc;
+  };
+
+  let docFiscale = uploadedFiscale ? await saveOrLinkDocument(uploadedFiscale, "Attestation de Régularité Fiscale") : null;
+  let docRC = uploadedRC ? await saveOrLinkDocument(uploadedRC, "Registre de Commerce (RC)") : null;
+  let docCNSS = uploadedCNSS ? await saveOrLinkDocument(uploadedCNSS, "Attestation d'Affiliation CNSS") : null;
+
+  // 5. Gestion des fichiers référencés parmi les documents déjà fournis par le client
+  const linkReferencedFile = async (refInfo, label) => {
+    if (!refInfo) return null;
+    let targetDoc = null;
+
+    if (refInfo.type === "document" && refInfo.id) {
+      targetDoc = await Document.findOne({ where: { id: refInfo.id, dossier_id: dossierId } });
+    } else if (refInfo.filename) {
+      targetDoc = await Document.findOne({ where: { filename: refInfo.filename, dossier_id: dossierId } });
+      if (!targetDoc) {
+        const fullFilePath = path.join(__dirname, "..", "uploads", "dossiers", String(dossierId), refInfo.filename);
+        let stats = null;
+        try {
+          stats = fs.statSync(fullFilePath);
+        } catch (e) {}
+
+        targetDoc = await Document.create({
+          dossier_id: dossierId,
+          filename: refInfo.filename,
+          original_name: refInfo.original_name || refInfo.filename,
+          mime_type: "application/pdf",
+          file_size: stats ? stats.size : 0,
+          file_path: `uploads/dossiers/${dossierId}/${refInfo.filename}`,
+          uploader_id: dossier.client_id || 1,
+        });
+      }
+    }
+
+    if (targetDoc) {
+      let reqItem = await DocumentRequirement.findOne({
+        where: { dossier_id: dossierId, label },
+      });
+      if (reqItem) {
+        reqItem.uploaded_document_id = targetDoc.id;
+        reqItem.status = "UPLOADED";
+        reqItem.is_required = true;
+        await reqItem.save();
+      } else {
+        await DocumentRequirement.create({
+          dossier_id: dossierId,
+          label,
+          is_required: true,
+          status: "UPLOADED",
+          uploaded_document_id: targetDoc.id,
+        });
+      }
+    }
+
+    return targetDoc;
+  };
+
+  if (!docFiscale && referencedFiles.file_fiscale) {
+    docFiscale = await linkReferencedFile(referencedFiles.file_fiscale, "Attestation de Régularité Fiscale");
+  }
+  if (!docRC && referencedFiles.file_rc) {
+    docRC = await linkReferencedFile(referencedFiles.file_rc, "Registre de Commerce (RC)");
+  }
+  if (!docCNSS && referencedFiles.file_cnss) {
+    docCNSS = await linkReferencedFile(referencedFiles.file_cnss, "Attestation d'Affiliation CNSS");
+  }
+
+  // 6. Recalcul déterministe des projections financières
+  let program = null;
+  if (dossier.test_id) {
+    const test = await TestElegibilite.findByPk(dossier.test_id);
+    if (test && test.programmesEligibles) {
+      const progs = test.programmesEligibles;
+      const firstProgId = Array.isArray(progs) && progs.length > 0 ? (typeof progs[0] === "object" ? progs[0].id : progs[0]) : null;
+      if (firstProgId) program = await Program.findByPk(firstProgId);
+    }
+  }
+  if (!program) {
+    program = (await Program.findOne({ where: { has_volets: true } })) || (await Program.findOne());
+  }
+  const mathConfig = program?.math_config || null;
+  const stepperPayload = stepperInputRecord.toJSON ? stepperInputRecord.toJSON() : stepperInputRecord;
+  const projections = financialEngineService.calculateCompleteProjections(stepperPayload, mathConfig);
+
+  // 7. Initialisation/synchronisation déterministe de DossierData
+  try {
+    await dossierPipelineService.ensureDossierDataInitialized(dossierId);
+  } catch (initErr) {
+    console.warn("[consultantSaveStepper] ensureDossierDataInitialized warning:", initErr?.message || initErr);
+  }
+
+  // 8. Résolution des chemins absolus sur disque des 3 pièces pour MLOps
+  const resolveDiskPath = async (label) => {
+    const reqItem = await DocumentRequirement.findOne({
+      where: { dossier_id: dossierId, label },
+      include: [{ model: Document, as: "uploadedDocument" }],
+    });
+    if (reqItem?.uploadedDocument?.file_path) {
+      const cleanRel = reqItem.uploadedDocument.file_path.replace(/\\/g, "/");
+      return path.isAbsolute(cleanRel) ? cleanRel : path.join(__dirname, "..", cleanRel);
+    }
+    return "";
+  };
+
+  const resolvedFiscalePath = uploadedFiscale ? uploadedFiscale.path : await resolveDiskPath("Attestation de Régularité Fiscale");
+  const resolvedRCPath = uploadedRC ? uploadedRC.path : await resolveDiskPath("Registre de Commerce (RC)");
+  const resolvedCNSSPath = uploadedCNSS ? uploadedCNSS.path : await resolveDiskPath("Attestation d'Affiliation CNSS");
+
+  const hasAtLeastOneFile = Boolean(resolvedFiscalePath || resolvedRCPath || resolvedCNSSPath);
+
+  // 9. Gestion de l'avancement d'état FSM & Déclenchement FastAPI
+  if (triggerMlops) {
+    if (hasAtLeastOneFile) {
+      dossier.status = "AI_DRAFTING";
+      dossier.current_step_progress = 2;
+    } else {
+      dossier.status = "CONSULTANT_REVIEW";
+      dossier.current_step_progress = 3;
+    }
+    await dossier.save();
+
+    // Déclenchement non-bloquant vers le microservice FastAPI Python
+    if (hasAtLeastOneFile) {
+      setImmediate(async () => {
+        try {
+          console.log(`[FastAPI Trigger] Dossier #${dossier.id} envoyé vers le microservice FastAPI...`);
+          const clientUser = await User.findByPk(dossier.client_id || 1);
+          const testRecord = dossier.test_id ? await TestElegibilite.findByPk(dossier.test_id) : null;
+
+          await axios.post("http://localhost:8000/api/v1/extract", {
+            dossierId: dossier.id,
+            files: {
+              file_fiscale: resolvedFiscalePath || "",
+              file_rc: resolvedRCPath || "",
+              file_cnss: resolvedCNSSPath || "",
+            },
+            financial_data: projections,
+            stepper_data: stepperPayload,
+            test_data: testRecord ? (testRecord.toJSON ? testRecord.toJSON() : testRecord) : null,
+            client_info: clientUser ? {
+              id: clientUser.id,
+              nom: clientUser.nom,
+              prenom: clientUser.prenom,
+              email: clientUser.email,
+              telephones: clientUser.telephones,
+              nomEntreprise: clientUser.nomEntreprise,
+            } : null,
+          });
+          console.log(`[FastAPI Trigger] Dossier #${dossier.id} pris en charge par LangGraph MLOps.`);
+        } catch (err) {
+          console.warn("[FastAPI Trigger Warning] Échec de l'appel MLOps:", err?.message || err);
+        }
+      });
+    }
+  }
+
+  // 10. Socket.IO & Journal d'activité
+  try {
+    const io = req.app.get("io");
+    if (io) {
+      io.emit("dossier:status_updated", {
+        dossierId: dossier.id,
+        status: dossier.status,
+        step: dossier.current_step_progress,
+      });
+    }
+  } catch (e) {
+    console.warn("Socket notification warning:", e?.message);
+  }
+
+  await logActivity(req, {
+    type: "consultant_stepper_updated",
+    title: "Saisie Stepper & Pièces validées par le consultant",
+    message: `Le consultant a complété et validé les paramètres et pièces justificatives du dossier #${dossierId}.`,
+    entity: { kind: "dossier", id: String(dossierId) },
+    actor: { id: String(req.user?.id || req.admin?.id), type: req.user?.role || "ADMIN" },
+  });
+
+  return api.ok(res, {
+    message: "Paramètres du Stepper et pièces enregistrés avec succès.",
+    stepperInputs: stepperInputRecord,
+    dossier,
+    filesAttached: {
+      fiscale: Boolean(resolvedFiscalePath),
+      rc: Boolean(resolvedRCPath),
+      cnss: Boolean(resolvedCNSSPath),
+    },
+  });
+});
+
+// 11. PUT /api/admin/dossiers/:dossierId/postulation-step : Mise à jour de la timeline administrative (Plan 3)
+exports.updatePostulationTimeline = asyncHandler(async (req, res) => {
+  const dossierId = parseInt(req.params.dossierId, 10);
+  if (isNaN(dossierId) || dossierId <= 0) {
+    return api.error(res, "ID de dossier invalide.", 400);
+  }
+
+  const dossier = await Dossier.findByPk(dossierId, {
+    include: [{ model: User, as: "client" }],
+  });
+  if (!dossier) return api.error(res, "Dossier introuvable.", 404);
+
+  const { step, notes, reference, status } = req.body;
+  const newStep = parseInt(step, 10);
+
+  if (isNaN(newStep) || newStep < 1 || newStep > 5) {
+    return api.error(res, "Le jalon de postulation doit être compris entre 1 et 5.", 400);
+  }
+
+  dossier.postulation_step = newStep;
+
+  const currentPostulationData = dossier.postulation_data || {};
+  const history = currentPostulationData.history || [];
+
+  history.push({
+    step: newStep,
+    date: new Date().toISOString(),
+    notes: notes || "",
+    reference: reference || currentPostulationData.reference || "",
+    updatedBy: req.user?.id || req.admin?.id,
+  });
+
+  dossier.postulation_data = {
+    ...currentPostulationData,
+    reference: reference || currentPostulationData.reference || "",
+    lastNotes: notes || currentPostulationData.lastNotes || "",
+    history,
+  };
+
+  if (status) {
+    dossier.status = status;
+  } else if (newStep === 5) {
+    dossier.status = "POSTULATION_COMPLETED";
+  } else {
+    dossier.status = "POSTULATION_IN_PROGRESS";
+  }
+
+  await dossier.save();
+
+  // Émission Socket.IO au client
+  const io = req.app.get("io");
+  if (io) {
+    io.emit("dossier:postulation_updated", {
+      dossierId: dossier.id,
+      clientId: dossier.client_id,
+      step: newStep,
+      notes,
+      reference,
+      status: dossier.status,
+    });
+  }
+
+  // Notification Email si notes ou passage à un jalon clé
+  const clientEmail = dossier.client?.email;
+  if (clientEmail) {
+    try {
+      const stepNames = {
+        1: "Constitution & Audit du dossier de subvention",
+        2: "Dépôt officiel auprès de la commission d'investissement",
+        3: "Examen de recevabilité et conformité réglementaire",
+        4: "Passage en commission d'évaluation régionale",
+        5: "Approbation finale & Décaissement de la subvention",
+      };
+
+      const emailHtml = `
+        <div style="font-family: Arial, sans-serif; color: #1e293b;">
+          <h2 style="color: #1e3a8a;">Suivi de votre Demande de Subvention (#${dossier.id}) 📋</h2>
+          <p>Bonjour ${dossier.client?.prenom || dossier.client?.nom || ""},</p>
+          <p>Votre dossier de subvention a franchi une nouvelle étape :</p>
+          <div style="background-color: #f1f5f9; padding: 16px; border-radius: 8px; margin: 16px 0;">
+            <p style="margin: 0; font-weight: bold; color: #0284c7;">Étape ${newStep} : ${stepNames[newStep] || ""}</p>
+            ${notes ? `<p style="margin: 8px 0 0 0; color: #475569;">Commentaire du cabinet : <em>${notes}</em></p>` : ""}
+            ${reference ? `<p style="margin: 4px 0 0 0; color: #64748b; font-size: 12px;">Réf. dépôt : ${reference}</p>` : ""}
+          </div>
+          <p>Connectez-vous à votre espace personnel pour consulter l'avancement détaillé en direct.</p>
+          <hr/>
+          <small>Cabinet d'affaires masubvention.ma © 2026</small>
+        </div>
+      `;
+
+      await transporter.sendMail({
+        from: process.env.FROM_EMAIL,
+        to: clientEmail,
+        subject: `[masubvention.ma] Évolution de votre dossier #${dossier.id} - Étape ${newStep}`,
+        html: emailHtml,
+      });
+    } catch (mailErr) {
+      console.warn("[updatePostulationTimeline] Email warning:", mailErr.message);
+    }
+  }
+
+  await logActivity(req, {
+    type: "postulation_step_updated",
+    title: `Postulation Étape ${newStep}`,
+    message: `Le dossier Plan 3 #${dossierId} est passé à l'étape ${newStep}.`,
+    entity: { kind: "dossier", id: String(dossierId) },
+    actor: { id: String(req.user?.id || req.admin?.id), type: req.user?.role || "ADMIN" },
+  });
+
+  return api.ok(res, {
+    message: "Jalon de postulation mis à jour avec succès.",
     dossier,
   });
 });

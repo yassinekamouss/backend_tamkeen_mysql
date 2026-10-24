@@ -51,10 +51,16 @@ router.post(
   documentController.submitStepperWithDocuments
 );
 
-// Sélectionner un plan (Plan 1 ou Plan 2)
+// Sélectionner un plan (Plan 1, Plan 2 ou Plan 3)
 router.post("/:dossierId/select-plan", clientDossierController.selectPlan);
 
-// --- Système de Requêtes (Plan 2) ---
+// Mettre à niveau le plan (Upgrade)
+router.post("/:dossierId/upgrade-plan", clientDossierController.upgradePlan);
+
+// Déléguer le montage du dossier au consultant (Plan 2 & 3)
+router.post("/:dossierId/delegate", clientDossierController.delegateStepper);
+
+// --- Système de Requêtes (Plan 2 & 3) ---
 router.get("/:dossierId/requests", clientRequestController.getRequests);
 router.post("/:dossierId/requests", clientRequestController.createRequest);
 router.post("/:dossierId/requests/:requestId/reply", upload.single("file"), clientRequestController.replyToRequest);

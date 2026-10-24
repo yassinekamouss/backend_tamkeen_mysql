@@ -44,4 +44,19 @@ router.post("/:dossierId/return-to-client", adminDossierController.returnToClien
 // Clôture FSM vers DELIVERED (Transaction + Email)
 router.post("/:dossierId/validate", adminDossierController.validateDossier);
 
+// Expédition rapide 1-clic pour Plan 1
+router.post("/:dossierId/fast-track-deliver", adminDossierController.fastTrackDeliver);
+
+// Édition ou complétion des paramètres Stepper par le consultant avec upload optionnel de pièces (Plan 2 & 3)
+const stepperUpload = upload.fields([
+  { name: "file_fiscale", maxCount: 1 },
+  { name: "file_rc", maxCount: 1 },
+  { name: "file_cnss", maxCount: 1 },
+]);
+router.put("/:dossierId/stepper-update", stepperUpload, adminDossierController.consultantSaveStepper);
+router.post("/:dossierId/stepper-update", stepperUpload, adminDossierController.consultantSaveStepper);
+
+// Mise à jour de la timeline de postulation (Plan 3)
+router.put("/:dossierId/postulation-step", adminDossierController.updatePostulationTimeline);
+
 module.exports = router;

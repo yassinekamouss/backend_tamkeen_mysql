@@ -55,11 +55,11 @@ exports.createDossier = async (req, res) => {
 exports.selectPlan = async (req, res) => {
   try {
     const { dossierId } = req.params;
-    const { plan_type } = req.body; // 'PLAN_1' or 'PLAN_2'
+    const { plan_type } = req.body; // 'PLAN_1', 'PLAN_2', 'PLAN_3'
     const userId = req.user.id; // from authMiddleware
 
     // Validation
-    if (!["PLAN_1", "PLAN_2"].includes(plan_type)) {
+    if (!["PLAN_1", "PLAN_2", "PLAN_3"].includes(plan_type)) {
       return res.status(400).json({ success: false, message: "Type de plan invalide." });
     }
 
@@ -95,6 +95,117 @@ exports.selectPlan = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Une erreur est survenue lors de la sélection du plan.",
+    });
+  }
+};
+
+/**
+ * Changement de formule (Upgrade) pour un dossier existant
+ * Permet de passer de PLAN_1 -> PLAN_2/3 ou de PLAN_2 -> PLAN_3
+ */
+exports.upgradePlan = async (req, res) => {
+  try {
+    const { dossierId } = req.params;
+    const { new_plan_type } = req.body;
+    const userId = req.user.id;
+
+    if (!["PLAN_1", "PLAN_2", "PLAN_3"].includes(new_plan_type)) {
+      return res.status(400).json({ success: false, message: "Type de plan cible invalide." });
+    }
+
+    const dossier = await Dossier.findByPk(dossierId);
+    if (!dossier) {
+      return res.status(404).json({ success: false, message: "Dossier introuvable." });
+    }
+
+    if (dossier.client_id !== userId) {
+      return res.status(403).json({ success: false, message: "Accès refusé." });
+    }
+
+    const planRanks = { PLAN_1: 1, PLAN_2: 2, PLAN_3: 3 };
+    if (planRanks[new_plan_type] <= planRanks[dossier.plan_type]) {
+      return res.status(400).json({
+        success: false,
+        message: "Vous ne pouvez upgrader que vers une formule supérieure.",
+      });
+    }
+
+    const oldPlan = dossier.plan_type;
+    dossier.plan_type = new_plan_type;
+    await dossier.save();
+
+    // Notifier via Socket.IO
+    const io = req.app.get("io");
+    if (io) {
+      io.to("admins").emit("dossier:plan_upgraded", {
+        dossierId: dossier.id,
+        clientId: userId,
+        oldPlan,
+        newPlan: new_plan_type,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Votre dossier a été mis à niveau vers la formule ${new_plan_type} avec succès !`,
+      data: dossier,
+    });
+  } catch (error) {
+    console.error("❌ Erreur lors de l'upgrade du plan :", error);
+    return res.status(500).json({
+      success: false,
+      message: "Une erreur est survenue lors de l'upgrade de la formule.",
+    });
+  }
+};
+
+/**
+ * Délégation du montage du Stepper au consultant (réservé Plan 2 & Plan 3)
+ */
+exports.delegateStepper = async (req, res) => {
+  try {
+    const { dossierId } = req.params;
+    const userId = req.user.id;
+
+    const dossier = await Dossier.findByPk(dossierId);
+    if (!dossier) {
+      return res.status(404).json({ success: false, message: "Dossier introuvable." });
+    }
+
+    if (dossier.client_id !== userId) {
+      return res.status(403).json({ success: false, message: "Accès refusé." });
+    }
+
+    if (dossier.plan_type === "PLAN_1") {
+      return res.status(400).json({
+        success: false,
+        message: "La délégation de montage est réservée aux formules Accompagnement (Plan 2) et Intégrale (Plan 3). Veuillez upgrader votre formule.",
+      });
+    }
+
+    dossier.is_delegated = true;
+    dossier.status = "DELEGATED_TO_CONSULTANT";
+    await dossier.save();
+
+    const io = req.app.get("io");
+    if (io) {
+      io.to("admins").emit("dossier:delegated", {
+        dossierId: dossier.id,
+        clientId: userId,
+        planType: dossier.plan_type,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "La saisie de votre dossier a été déléguée avec succès à votre consultant.",
+      data: dossier,
+    });
+  } catch (error) {
+    console.error("❌ Erreur lors de la délégation du dossier :", error);
+    return res.status(500).json({
+      success: false,
+      message: "Une erreur est survenue lors de la délégation du dossier.",
     });
   }
 };

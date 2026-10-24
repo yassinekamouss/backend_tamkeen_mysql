@@ -256,7 +256,9 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   const fileRC = files["file_rc"]?.[0];
   const fileCNSS = files["file_cnss"]?.[0];
 
-  if (!fileFiscale || !fileRC || !fileCNSS) {
+  // Pour PLAN_1 (Formule Découverte / Curieux), les justificatifs ne sont pas bloquants
+  const isPlan1 = dossier.plan_type === "PLAN_1";
+  if (!isPlan1 && (!fileFiscale || !fileRC || !fileCNSS)) {
     return api.error(
       res,
       "Veuillez fournir les 3 documents PDF obligatoires (Attestation Fiscale, Registre de Commerce, CNSS).",
@@ -365,9 +367,9 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
     return document;
   };
 
-  await saveDocumentAndRequirement(fileFiscale, "Attestation de Régularité Fiscale");
-  await saveDocumentAndRequirement(fileRC, "Registre de Commerce (RC)");
-  await saveDocumentAndRequirement(fileCNSS, "Attestation d'Affiliation CNSS");
+  if (fileFiscale) await saveDocumentAndRequirement(fileFiscale, "Attestation de Régularité Fiscale");
+  if (fileRC) await saveDocumentAndRequirement(fileRC, "Registre de Commerce (RC)");
+  if (fileCNSS) await saveDocumentAndRequirement(fileCNSS, "Attestation d'Affiliation CNSS");
 
   // Récupérer le programme associé (via test_id ou programme lié) pour obtenir math_config
   let program = null;
@@ -439,6 +441,13 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
     console.warn("[submitStepperWithDocuments] logActivity non-blocking warning:", logErr?.message || logErr);
   }
 
+  // Initialisation immédiate et déterministe de DossierData (garantit que le rapport et le studio sont disponibles sans délai)
+  try {
+    await dossierPipelineService.ensureDossierDataInitialized(dossier.id);
+  } catch (initErr) {
+    console.warn("[submitStepperWithDocuments] ensureDossierDataInitialized warning:", initErr?.message || initErr);
+  }
+
   // Déclenchement asynchrone non-bloquant vers le microservice FastAPI Python
   setImmediate(async () => {
     try {
@@ -449,9 +458,9 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
       await axios.post("http://localhost:8000/api/v1/extract", {
         dossierId: dossier.id,
         files: {
-          file_fiscale: fileFiscale.path,
-          file_rc: fileRC.path,
-          file_cnss: fileCNSS.path,
+          file_fiscale: fileFiscale?.path || "",
+          file_rc: fileRC?.path || "",
+          file_cnss: fileCNSS?.path || "",
         },
         financial_data: projections,
         stepper_data: stepperFields,

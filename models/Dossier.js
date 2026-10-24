@@ -42,7 +42,7 @@ const Dossier = sequelize.define(
       },
     },
     plan_type: {
-      type: DataTypes.ENUM("PLAN_1", "PLAN_2"),
+      type: DataTypes.ENUM("PLAN_1", "PLAN_2", "PLAN_3"),
       allowNull: false,
       defaultValue: "PLAN_1",
     },
@@ -50,6 +50,7 @@ const Dossier = sequelize.define(
       type: DataTypes.ENUM(
         "PLAN_SELECTION",
         "AWAITING_INPUTS",
+        "DELEGATED_TO_CONSULTANT",
         "AI_DRAFTING",
         "CONSULTANT_REVIEW",
         "AWAITING_CLIENT_INFO",
@@ -57,6 +58,8 @@ const Dossier = sequelize.define(
         "IN_PROGRESS",
         "CLIENT_APPROVAL_PENDING",
         "EXTERNAL_PROCESS",
+        "POSTULATION_IN_PROGRESS",
+        "POSTULATION_COMPLETED",
         "GENERATION_FAILED"
       ),
       allowNull: false,
@@ -66,6 +69,21 @@ const Dossier = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 1,
+    },
+    is_delegated: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    postulation_step: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1,
+    },
+    postulation_data: {
+      type: DataTypes.JSON,
+      allowNull: true,
+      defaultValue: {},
     },
   },
   {
