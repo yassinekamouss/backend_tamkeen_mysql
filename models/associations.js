@@ -14,6 +14,7 @@ const News = require("./News");
 const Partenaires = require("./Partenaires");
 const AgentConversation = require("./AgentConversation");
 const DocumentType = require("./DocumentType");
+const JobQueue = require("./JobQueue");
 
 const Admin = require("./Admin");
 
@@ -170,4 +171,5 @@ module.exports = {
   Partenaires,
   AgentConversation,
   DocumentType,
+  JobQueue,
 };

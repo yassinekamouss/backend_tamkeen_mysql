@@ -150,6 +150,16 @@ app.use("/api/admin/document-types", adminDocumentTypeRoutes);
 // Admin activity feed
 app.use(adminPath + "/activity", activityRoutes);
 
+// Unknown API routes -> structured 404 (must stay after every route)
+const { NotFoundError } = require("./utils/customErrors");
+app.use("/api", (req, res, next) => {
+  next(new NotFoundError(`Route introuvable : ${req.method} ${req.originalUrl}`));
+});
+
+// Centralized error handler (must be the last middleware)
+const errorHandler = require("./middlewares/errorHandler");
+app.use(errorHandler);
+
 const PORT = process.env.PORT || 5000;
 
 // Create HTTP server and attach Socket.IO
@@ -202,6 +212,10 @@ async function startServer() {
     await sequelize.sync({ alter: false });
     console.log("✅ Toutes les tables ont été synchronisées.");
 
+    // 3. Démarrage du moteur de file d'attente persistante (Transactional Outbox)
+    const jobQueueEngine = require("./services/queue/jobQueueEngine");
+    jobQueueEngine.start({ io });
+
     require("./scripts/deactivateExpiredPrograms");
     server.listen(PORT, () => {
       // 4. Démarrage
@@ -215,5 +229,54 @@ async function startServer() {
     process.exit(1);
   }
 }
+
+// ==========================================
+// PROCESS-LEVEL EXCEPTION SAFETY NET & SHUTDOWN
+// ==========================================
+
+function gracefulShutdown(signal) {
+  console.warn(`[SHUTDOWN] Signal ${signal} reçu. Fermeture ordonnée en cours...`);
+  server.close(async () => {
+    console.log("[SHUTDOWN] Serveur HTTP fermé aux nouvelles requêtes.");
+    try {
+      const jobQueueEngine = require("./services/queue/jobQueueEngine");
+      await jobQueueEngine.stop(8000);
+      console.log("[SHUTDOWN] JobQueueEngine arrêté proprement.");
+    } catch (qErr) {
+      console.error("[SHUTDOWN] Erreur lors de l'arrêt de JobQueueEngine:", qErr);
+    }
+
+    try {
+      await sequelize.close();
+      console.log("[SHUTDOWN] Pool MySQL fermé avec succès.");
+      process.exit(signal === "uncaughtException" ? 1 : 0);
+    } catch (dbErr) {
+      console.error("[SHUTDOWN] Erreur lors de la fermeture MySQL:", dbErr);
+      process.exit(1);
+    }
+  });
+
+  // Forcer l'arrêt si les connexions mettent plus de 10 secondes à se terminer
+  setTimeout(() => {
+    console.error("[SHUTDOWN] Délai d'arrêt propre dépassé (10s), terminaison forcée.");
+    process.exit(1);
+  }, 10000).unref();
+}
+
+process.on("unhandledRejection", (reason, promise) => {
+  console.error("[SAFETY] Rejet asynchrone non intercepté détecté:", {
+    reason: reason instanceof Error ? reason.stack || reason.message : reason,
+    promise,
+  });
+  // Ne pas tuer le serveur immédiatement pour un rejet de tâche de fond, mais loguer l'anomalie
+});
+
+process.on("uncaughtException", (error) => {
+  console.error("[FATAL] Exception non interceptée dans le processus Node:", error);
+  gracefulShutdown("uncaughtException");
+});
+
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
 startServer();
