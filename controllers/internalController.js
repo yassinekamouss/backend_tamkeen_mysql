@@ -6,6 +6,7 @@ const TestElegibilite = require("../models/TestElegibilite");
 const Program = require("../models/Program");
 const financialEngineService = require("../services/financialEngineService");
 const { generatePdfInternal } = require("./adminDossierController");
+const jobQueueEngine = require("../services/queue/jobQueueEngine");
 const sendEmail = require("../utils/email");
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
@@ -38,62 +39,7 @@ const BANK_LABELS = {
   CFG: "CFG Bank",
   ALBARID: "Al Barid Bank",
 };
-
-function deepSanitizeArabic(obj) {
-  if (typeof obj === "string") {
-    let cleaned = obj.replace(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g, "");
-    cleaned = cleaned.replace(/\(\s*[:\-]*\s*\)/g, "");
-    cleaned = cleaned.replace(/-\s*-+/g, "-");
-    cleaned = cleaned.replace(/[ \t]+/g, " ").trim();
-    return cleaned.length >= 2 ? cleaned : "Non renseigné";
-  } else if (Array.isArray(obj)) {
-    return obj.map(deepSanitizeArabic);
-  } else if (obj && typeof obj === "object") {
-    const res = {};
-    for (const k of Object.keys(obj)) {
-      res[k] = deepSanitizeArabic(obj[k]);
-    }
-    return res;
-  }
-  return obj;
-}
-
-function stripMarkdown(text) {
-  if (!text || typeof text !== "string") return text || "";
-  const lines = text.split("\n");
-  const cleanedLines = [];
-  for (let line of lines) {
-    let l = line.trim();
-    if (!l) continue;
-    // Supprimer les en-têtes préambules parasites
-    if (/^\*?DOSSIER D'ARGUMENTATION/i.test(l)) continue;
-    if (/Soumis à la Commission Régionale/i.test(l)) continue;
-    if (/Cadre de référence\s*:/i.test(l)) continue;
-    if (/^[-=_*]{3,}$/.test(l)) continue;
-    // Supprimer les lignes de tableau markdown
-    if (l.startsWith("|") && l.endsWith("|")) {
-      if (/^\|[\s\-:|]+\|$/.test(l)) continue;
-      const parts = l.split("|").map((p) => p.trim()).filter(Boolean);
-      if (parts.length >= 2) {
-        if (/critère|réponse|indicateur/i.test(parts[0])) continue;
-        l = `${parts[0]} : ${parts[1]}`;
-      } else if (parts.length === 1) {
-        l = parts[0];
-      }
-    }
-    // Supprimer les balises de titres
-    l = l.replace(/^#{1,6}\s*/, "");
-    l = l.replace(/^\d+\.\d+\.?\s*/, "");
-    // Supprimer gras et italique markdown
-    l = l.replace(/\*\*([^*]+)\*\*/g, "$1");
-    l = l.replace(/\*([^*]+)\*/g, "$1");
-    l = l.replace(/\*\*/g, "").replace(/\*/g, "");
-    // Supprimer puces début de ligne
-    l = l.replace(/^[-+•]\s*/, "");
-    if (l) cleanedLines.push(l);
-  }
-  return cleanedLines.join("\n\n").replace(/[ \t]+/g, " ").trim();
-}
+const { deepSanitizeArabic, stripMarkdown } = require("../utils/sanitizer");
 
 /**
  * POST /api/internal/webhook/dossier-completed
@@ -285,112 +231,35 @@ exports.handleDossierCompletedWebhook = asyncHandler(async (req, res) => {
 
   // 2. Vérification de dossier.plan_type
   if (dossier.plan_type === "PLAN_1") {
-    // --- VOLET 1 (Automatisé Low-Cost) : Génération PDF Puppeteer asynchrone avec filigrane brouillon ---
-    console.log(`[Webhook Internal] Plan 1 détecté pour dossier #${dossier.id} - Lancement génération PDF Volet 1...`);
+    // Si le dossier est déjà délivré, ne pas renvoyer de tâche
+    if (dossier.status === "DELIVERED") {
+      console.log(`[Webhook Internal] Dossier #${dossier.id} déjà en statut DELIVERED. Webhook ignoré par idempotence.`);
+      return res.status(200).json({
+        success: true,
+        message: "Webhook reçu. Dossier déjà livré (idempotent).",
+        dossierId: dossier.id,
+        planType: dossier.plan_type,
+      });
+    }
 
-    // Répondre immédiatement au microservice appelant
-    res.status(200).json({
+    // --- VOLET 1 (Automatisé Low-Cost) : Enfilement persistant de la génération PDF ---
+    console.log(`[Webhook Internal] Plan 1 détecté pour dossier #${dossier.id} - Enfilement génération PDF Volet 1 dans la file d'attente persistante...`);
+
+    await jobQueueEngine.dispatch(
+      "PDF_VOLET_1_DISPATCH",
+      { dossierId: dossier.id },
+      {
+        priority: 15,
+        idempotencyKey: `pdf_volet_1_${dossier.id}`,
+      }
+    );
+
+    return res.status(200).json({
       success: true,
-      message: "Webhook reçu. Génération PDF Volet 1 initiée.",
+      message: "Webhook reçu. Tâche de génération PDF Volet 1 enfilée avec succès.",
       dossierId: dossier.id,
       planType: dossier.plan_type,
     });
-
-    // Exécution asynchrone sécurisée
-    setImmediate(async () => {
-      try {
-        const result = await generatePdfInternal(dossier.id, { is_draft_volet_1: true });
-
-        console.log(`[Webhook Internal] PDF Volet 1 généré avec succès pour le dossier #${dossier.id}`);
-
-        // Émission Socket.IO dossier:delivered
-        if (io) {
-          try {
-            io.emit("dossier:delivered", {
-              dossierId: dossier.id,
-              clientId: dossier.client_id,
-              status: "DELIVERED",
-              documentId: result.document?.id,
-            });
-            io.emit("dossier:status_updated", {
-              dossierId: dossier.id,
-              status: "DELIVERED",
-            });
-          } catch (socketErr) {
-            console.warn("[Webhook Internal] Échec notification socket delivered:", socketErr?.message);
-          }
-        }
-
-        // Log d'activité
-        try {
-          await logActivity(req, {
-            type: "dossier_delivered",
-            title: "Livrable PDF Volet 1 prêt",
-            message: `Le rapport d'investissement (Volet 1) du dossier #${dossier.id} a été généré et délivré avec succès.`,
-            entity: { kind: "dossier", id: String(dossier.id) },
-            actor: { id: "SYSTEM", type: "SYSTEM" },
-          });
-        } catch (logErr) {
-          console.warn("[Webhook Internal] Erreur logActivity delivered:", logErr?.message);
-        }
-
-        // Envoi de l'email au client
-        try {
-          const clientEmail = dossier.client?.email;
-          if (clientEmail) {
-            const emailHtml = `
-              <div style="font-family: Arial, sans-serif; color: #1e293b;">
-                <h2 style="color: #1e3a8a;">Votre Rapport d'Investissement est Prêt ! 🎉</h2>
-                <p>Bonjour ${dossier.client?.prenom || dossier.client?.nom || ""},</p>
-                <p>Votre dossier d'investissement (#${dossier.id}) a été instruit et structuré avec succès par notre équipe d'experts.</p>
-                <p>Vous pouvez dès à présent consulter et télécharger votre rapport prévisionnel directement depuis votre espace client.</p>
-                <hr/>
-                <small>Équipe masubvention.ma - Tamkeen Centers © 2026</small>
-              </div>
-            `;
-            await sendEmail(
-              clientEmail,
-              `[masubvention.ma] Votre Rapport d'Investissement #${dossier.id} est disponible !`,
-              emailHtml
-            );
-          }
-        } catch (emailErr) {
-          console.warn("[Webhook Internal] Échec envoi email client:", emailErr?.message);
-        }
-      } catch (pdfErr) {
-        console.error(`[Webhook Internal Error] Échec génération PDF dossier #${dossier.id}:`, pdfErr);
-
-        try {
-          dossier.status = "GENERATION_FAILED";
-          await dossier.save();
-
-          if (io) {
-            io.to("admins").emit("dossier:generation_failed", {
-              dossierId: dossier.id,
-              clientId: dossier.client_id,
-              status: "GENERATION_FAILED",
-              error: pdfErr?.message || "Erreur de génération PDF Puppeteer",
-            });
-            io.emit("dossier:status_updated", {
-              dossierId: dossier.id,
-              status: "GENERATION_FAILED",
-            });
-          }
-
-          await logActivity(req, {
-            type: "dossier_generation_failed",
-            title: "Échec de génération PDF (Volet 1)",
-            message: `La génération automatique du PDF pour le dossier #${dossier.id} a échoué: ${pdfErr?.message}`,
-            entity: { kind: "dossier", id: String(dossier.id) },
-            actor: { id: "SYSTEM", type: "SYSTEM" },
-          });
-        } catch (cleanupErr) {
-          console.error("[Webhook Internal] Erreur lors du marquage GENERATION_FAILED:", cleanupErr);
-        }
-      }
-    });
-
-    return;
   } else {
     // --- VOLET 2 (Premium Expert) : Passage en revue consultant ---
     dossier.status = "CONSULTANT_REVIEW";
