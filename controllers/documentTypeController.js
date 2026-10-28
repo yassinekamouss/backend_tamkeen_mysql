@@ -1,6 +1,11 @@
 const DocumentType = require("../models/DocumentType");
 const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
+const {
+  ValidationError,
+  NotFoundError,
+  ConflictError,
+} = require("../utils/customErrors");
 
 // Liste tous les types de documents (pour l'admin)
 exports.getAllDocumentTypes = asyncHandler(async (req, res) => {
@@ -22,13 +27,13 @@ exports.getActiveDocumentTypes = asyncHandler(async (req, res) => {
 // Créer un nouveau type de document
 exports.createDocumentType = asyncHandler(async (req, res) => {
   const { name, is_active } = req.body;
-  if (!name) {
-    return api.error(res, "Le nom du type de document est requis.", 400);
+  if (!name || !name.trim()) {
+    throw new ValidationError("Le nom du type de document est requis.");
   }
 
   const existing = await DocumentType.findOne({ where: { name: name.trim() } });
   if (existing) {
-    return api.error(res, "Ce type de document existe déjà.", 400);
+    throw new ConflictError("Ce type de document existe déjà.");
   }
 
   const documentType = await DocumentType.create({
@@ -46,13 +51,13 @@ exports.updateDocumentType = asyncHandler(async (req, res) => {
 
   const documentType = await DocumentType.findByPk(id);
   if (!documentType) {
-    return api.error(res, "Type de document introuvable.", 404);
+    throw new NotFoundError("Type de document introuvable.");
   }
 
   if (name) {
     const existing = await DocumentType.findOne({ where: { name: name.trim() } });
     if (existing && existing.id !== id) {
-      return api.error(res, "Ce type de document existe déjà.", 400);
+      throw new ConflictError("Ce type de document existe déjà.");
     }
     documentType.name = name.trim();
   }
@@ -70,10 +75,9 @@ exports.deleteDocumentType = asyncHandler(async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const documentType = await DocumentType.findByPk(id);
   if (!documentType) {
-    return api.error(res, "Type de document introuvable.", 404);
+    throw new NotFoundError("Type de document introuvable.");
   }
 
-  // TODO: vérifier s'il est utilisé avant de supprimer si on lie fortement par FK (ici c'est juste un libellé pour l'instant)
   await documentType.destroy();
   return api.ok(res, { message: "Type de document supprimé." });
 });

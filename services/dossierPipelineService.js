@@ -76,15 +76,28 @@ exports.processDossier = async (dossierId, io = null) => {
 
     // Capture d'erreur et repli FSM sécurisé sans crasher le serveur
     try {
+      if (dossier) {
+        dossier.metadata = {
+          ...(dossier.metadata || {}),
+          last_pipeline_error: {
+            timestamp: new Date().toISOString(),
+            message: err.message,
+            code: err.code || "PIPELINE_ERROR",
+          },
+        };
+        await dossier.save();
+      }
+
       // Émission socket en cas d'erreur
       if (io) {
         io.emit("dossier:ai_draft_failed", {
           dossierId: dossier.id,
           error: err.message,
+          code: err.code || "PIPELINE_ERROR",
         });
       }
     } catch (e) {
-      console.warn("Émission socket d'erreur échouée:", e?.message);
+      console.warn("Traitement d'erreur de repli échoué:", e?.message);
     }
   }
 };

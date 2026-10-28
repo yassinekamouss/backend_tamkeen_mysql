@@ -3,6 +3,7 @@ const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
 const fs = require('fs');
 const path = require('path');
+const { ValidationError, NotFoundError } = require("../utils/customErrors");
 
 const BASE_UPLOAD_PATH = process.env.NODE_ENV === "production"
   ? path.join(__dirname, "../../public_html/uploads/partenaires")
@@ -23,13 +24,13 @@ exports.createPartenaire = asyncHandler(async (req, res) => {
     imageUrl = file.filename;
   }
 
-  if (!nom) {
+  if (!nom || !nom.trim()) {
     if (file) {
       fs.unlink(path.join(BASE_UPLOAD_PATH, file.filename), (err) => {
         if (err) console.error("Erreur lors de la suppression du fichier:", err);
       });
     }
-    return api.error(res, "Le nom est requis");
+    throw new ValidationError("Le nom du partenaire est requis.");
   }
 
   const savedPartenaire = await Partenaire.create({
@@ -66,7 +67,7 @@ exports.modifyPartenaire = asyncHandler(async (req, res) => {
         if (err) console.error("Erreur lors de la suppression du fichier:", err);
       });
     }
-    return api.error(res, "Partenaire non trouvé");
+    throw new NotFoundError("Partenaire non trouvé.");
   }
 
   let update = { ...req.body };
@@ -111,7 +112,7 @@ exports.deletePartenaire = asyncHandler(async (req, res) => {
   const deletedPartenaire = await Partenaire.findByPk(id);
 
   if (!deletedPartenaire) {
-    return api.error(res, "Partenaire non trouvé");
+    throw new NotFoundError("Partenaire non trouvé.");
   }
 
   if (deletedPartenaire.img) {

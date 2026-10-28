@@ -15,23 +15,30 @@ const Program = require("../models/Program");
 const TestElegibilite = require("../models/TestElegibilite");
 const User = require("../models/User");
 const financialEngineService = require("../services/financialEngineService");
+const jobQueueEngine = require("../services/queue/jobQueueEngine");
+const {
+  ValidationError,
+  NotFoundError,
+  ForbiddenError,
+  LlmServiceError,
+} = require("../utils/customErrors");
 
 // 1. Récupérer la checklist dynamique d'un dossier
 exports.getDossierRequirements = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
 
   if (isNaN(dossierId) || dossierId <= 0) {
-    return api.error(res, "ID de dossier invalide.", 400);
+    throw new ValidationError("ID de dossier invalide.");
   }
 
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) {
-    return api.error(res, "Dossier introuvable.", 404);
+    throw new NotFoundError("Dossier introuvable.");
   }
 
   // Vérification des droits d'accès
   if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
-    return api.error(res, "Accès non autorisé à ce dossier.", 403);
+    throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
   const requirements = await DocumentRequirement.findAll({
@@ -56,27 +63,25 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
 
   if (isNaN(dossierId) || dossierId <= 0) {
-    return api.error(res, "ID de dossier invalide.", 400);
+    throw new ValidationError("ID de dossier invalide.");
   }
 
   if (!req.file) {
-    return api.error(res, "Aucun fichier téléversé.", 400);
+    throw new ValidationError("Aucun fichier téléversé.");
   }
 
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) {
-    return api.error(res, "Dossier introuvable.", 404);
+    throw new NotFoundError("Dossier introuvable.");
   }
 
   if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
-    return api.error(res, "Accès non autorisé à ce dossier.", 403);
+    throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
   if (req.user.role === "CLIENT" && dossier.status !== "AWAITING_INPUTS") {
-    return api.error(
-      res,
-      `Action impossible : Le dossier est au statut '${dossier.status}'.`,
-      400
+    throw new ValidationError(
+      `Action impossible : Le dossier est au statut '${dossier.status}'.`
     );
   }
 
@@ -115,7 +120,7 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
     if (!docType || !docType.is_active) {
       // Nettoyage en cas d'erreur
       await document.destroy();
-      return api.error(res, "Type de document invalide ou inactif.", 400);
+      throw new ValidationError("Type de document invalide ou inactif.");
     }
 
     requirement = await DocumentRequirement.create({
@@ -128,7 +133,7 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
   } else {
     // Si ni requirement_id ni document_type_id n'est fourni, on supprime le doc et on renvoie une erreur
     await document.destroy();
-    return api.error(res, "Vous devez spécifier un requirement_id ou un document_type_id.", 400);
+    throw new ValidationError("Vous devez spécifier un requirement_id ou un document_type_id.");
   }
 
   return api.created(res, {
@@ -143,23 +148,21 @@ exports.submitInputs = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
 
   if (isNaN(dossierId) || dossierId <= 0) {
-    return api.error(res, "ID de dossier invalide.", 400);
+    throw new ValidationError("ID de dossier invalide.");
   }
 
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) {
-    return api.error(res, "Dossier introuvable.", 404);
+    throw new NotFoundError("Dossier introuvable.");
   }
 
   if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
-    return api.error(res, "Accès non autorisé à ce dossier.", 403);
+    throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
   if (dossier.status !== "AWAITING_INPUTS") {
-    return api.error(
-      res,
-      `Action impossible : Le dossier est déjà au statut '${dossier.status}'.`,
-      400
+    throw new ValidationError(
+      `Action impossible : Le dossier est déjà au statut '${dossier.status}'.`
     );
   }
 
@@ -175,11 +178,9 @@ exports.submitInputs = asyncHandler(async (req, res) => {
 
   if (missingItems.length > 0) {
     const missingLabels = missingItems.map((item) => item.label).join(", ");
-    return api.error(
-      res,
+    throw new ValidationError(
       `Veuillez fournir tous les documents obligatoires avant de soumettre votre dossier. Pièces manquantes : ${missingLabels}`,
-      400,
-      { missingRequirements: missingItems }
+      missingItems
     );
   }
 
@@ -228,25 +229,23 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   const dossierId = parseInt(req.params.dossierId, 10);
 
   if (isNaN(dossierId) || dossierId <= 0) {
-    return api.error(res, "ID de dossier invalide.", 400);
+    throw new ValidationError("ID de dossier invalide.");
   }
 
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) {
-    return api.error(res, "Dossier introuvable.", 404);
+    throw new NotFoundError("Dossier introuvable.");
   }
 
   // Vérification des droits d'accès
   if (req.user && req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
-    return api.error(res, "Accès non autorisé à ce dossier.", 403);
+    throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
   // Statut AWAITING_INPUTS ou GENERATION_FAILED si reprise
   if (dossier.status !== "AWAITING_INPUTS" && dossier.status !== "GENERATION_FAILED") {
-    return api.error(
-      res,
-      `Action impossible : Le dossier est au statut '${dossier.status}'. Seuls les statuts AWAITING_INPUTS ou GENERATION_FAILED autorisent la soumission.`,
-      400
+    throw new ValidationError(
+      `Action impossible : Le dossier est au statut '${dossier.status}'. Seuls les statuts AWAITING_INPUTS ou GENERATION_FAILED autorisent la soumission.`
     );
   }
 
@@ -259,10 +258,8 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   // Pour PLAN_1 (Formule Découverte / Curieux), les justificatifs ne sont pas bloquants
   const isPlan1 = dossier.plan_type === "PLAN_1";
   if (!isPlan1 && (!fileFiscale || !fileRC || !fileCNSS)) {
-    return api.error(
-      res,
-      "Veuillez fournir les 3 documents PDF obligatoires (Attestation Fiscale, Registre de Commerce, CNSS).",
-      400
+    throw new ValidationError(
+      "Veuillez fournir les 3 documents PDF obligatoires (Attestation Fiscale, Registre de Commerce, CNSS)."
     );
   }
 
@@ -448,40 +445,24 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
     console.warn("[submitStepperWithDocuments] ensureDossierDataInitialized warning:", initErr?.message || initErr);
   }
 
-  // Déclenchement asynchrone non-bloquant vers le microservice FastAPI Python
-  setImmediate(async () => {
-    try {
-      console.log(`[FastAPI Trigger] Envoi du dossier #${dossier.id} vers microservice FastAPI...`);
-      const clientUser = await User.findByPk(dossier.client_id || req.user?.id || req.client?.id);
-      const testRecord = dossier.test_id ? await TestElegibilite.findByPk(dossier.test_id) : null;
-
-      await axios.post("http://localhost:8000/api/v1/extract", {
-        dossierId: dossier.id,
-        files: {
-          file_fiscale: fileFiscale?.path || "",
-          file_rc: fileRC?.path || "",
-          file_cnss: fileCNSS?.path || "",
-        },
-        financial_data: projections,
-        stepper_data: stepperFields,
-        test_data: testRecord ? (testRecord.toJSON ? testRecord.toJSON() : testRecord) : null,
-        client_info: clientUser ? {
-          id: clientUser.id,
-          nom: clientUser.nom,
-          prenom: clientUser.prenom,
-          nomEntreprise: clientUser.nomEntreprise,
-          telephones: clientUser.telephones,
-          email: clientUser.email,
-        } : null,
-      });
-      console.log(`[FastAPI Trigger] Dossier #${dossier.id} envoyé avec succès à FastAPI.`);
-    } catch (err) {
-      console.error(
-        `[FastAPI Trigger Error] Échec de la requête vers FastAPI pour le dossier #${dossier.id}:`,
-        err?.message || "Service FastAPI indisponible"
-      );
+  // Déclenchement via la file d'attente persistante MySQL (Transactional Outbox)
+  await jobQueueEngine.dispatch(
+    "MLOPS_DISPATCH",
+    {
+      dossierId: dossier.id,
+      files: {
+        file_fiscale: fileFiscale?.path || "",
+        file_rc: fileRC?.path || "",
+        file_cnss: fileCNSS?.path || "",
+      },
+      financial_data: projections,
+      stepper_data: stepperFields,
+    },
+    {
+      priority: 10,
+      idempotencyKey: `mlops_${dossier.id}_${Date.now()}`,
     }
-  });
+  );
 
   // Retourne immédiatement 202 Accepted
   return api.ok(
@@ -505,23 +486,21 @@ exports.deleteDocument = asyncHandler(async (req, res) => {
   const documentId = parseInt(req.params.documentId, 10);
 
   if (isNaN(dossierId) || dossierId <= 0 || isNaN(documentId) || documentId <= 0) {
-    return api.error(res, "Paramètres d'identifiant invalides.", 400);
+    throw new ValidationError("Paramètres d'identifiant invalides.");
   }
 
   const dossier = await Dossier.findByPk(dossierId);
   if (!dossier) {
-    return api.error(res, "Dossier introuvable.", 404);
+    throw new NotFoundError("Dossier introuvable.");
   }
 
   if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
-    return api.error(res, "Accès non autorisé à ce dossier.", 403);
+    throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
   if (req.user.role === "CLIENT" && dossier.status !== "AWAITING_INPUTS") {
-    return api.error(
-      res,
-      `Modifications impossibles : Le dossier est au statut '${dossier.status}'.`,
-      400
+    throw new ValidationError(
+      `Modifications impossibles : Le dossier est au statut '${dossier.status}'.`
     );
   }
 
@@ -530,7 +509,7 @@ exports.deleteDocument = asyncHandler(async (req, res) => {
   });
 
   if (!document) {
-    return api.error(res, "Document introuvable.", 404);
+    throw new NotFoundError("Document introuvable.");
   }
 
   // 1. Chercher le DocumentRequirement associé à ce document

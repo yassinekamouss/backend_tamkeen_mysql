@@ -211,30 +211,27 @@ exports.getAllTests = asyncHandler(async (req, res) => {
   });
 });
 
+const { ValidationError, NotFoundError } = require("../utils/customErrors");
+
 exports.updateContactPreference = asyncHandler(async (req, res) => {
-  try {
-    const { id } = req.params;
-    await TestElegibilite.update({ wannaBeContacted: true }, { where: { id } });
-    const test = await TestElegibilite.findByPk(id);
+  const { id } = req.params;
+  await TestElegibilite.update({ wannaBeContacted: true }, { where: { id } });
+  const test = await TestElegibilite.findByPk(id);
 
-    if (!test) {
-      return res.status(404).json({ message: "Test non trouvé" });
-    }
-
-    res.json({ success: true, test });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Erreur serveur" });
+  if (!test) {
+    throw new NotFoundError("Test non trouvé.");
   }
+
+  return res.json({ success: true, test });
 });
 
 // Récupérer les numéros existants par email via le modèle User
 exports.getPhonesByEmail = asyncHandler(async (req, res) => {
   const { email } = req.query;
-  if (!email || typeof email !== "string") {
-    return api.error(res, "Paramètre email manquant", 400);
+  if (!email || typeof email !== "string" || !email.trim()) {
+    throw new ValidationError("Paramètre email manquant.");
   }
-  const users = await User.findAll({ where: { email } });
+  const users = await User.findAll({ where: { email: email.trim() } });
   if (!users || users.length === 0) {
     return api.ok(res, { found: false, telephones: [] });
   }

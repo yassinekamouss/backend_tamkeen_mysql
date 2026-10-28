@@ -4,6 +4,7 @@ const News = require("../models/News");
 const { logActivity } = require("../utils/activity");
 const fs = require('fs');
 const path = require('path');
+const { ValidationError, NotFoundError } = require("../utils/customErrors");
 const BASE_UPLOAD_PATH = process.env.NODE_ENV === "production"
   ? path.join(__dirname, "../../public_html/uploads/news")
   : path.join(__dirname, "../uploads/news");
@@ -148,9 +149,7 @@ exports.getNewsBySlugOrId = asyncHandler(async (req, res) => {
   }
 
   if (!item) {
-    return res
-      .status(404)
-      .json({ success: false, message: "Article non trouvé" });
+    throw new NotFoundError("Article non trouvé.");
   }
 
   res.json({ success: true, data: item });
@@ -194,11 +193,7 @@ exports.createNews = asyncHandler(async (req, res) => {
         if (err) console.error("Erreur lors de la suppression du fichier:", err);
       });
     }
-    return res.status(400).json({
-      success: false,
-      message:
-        "Les champs title, excerpt, content, category et author sont requis",
-    });
+    throw new ValidationError("Les champs title, excerpt, content, category et author sont requis.");
   }
 
   function safeJsonParse(val, fallback) {
@@ -249,7 +244,7 @@ exports.updateNews = asyncHandler(async (req, res) => {
   const numId = parseInt(id);
 
   if (Number.isNaN(numId)) {
-    return res.status(400).json({ success: false, message: "ID invalide" });
+    throw new ValidationError("ID invalide.");
   }
 
   const file = req.file; // Fichier uploadé par Multer
@@ -262,9 +257,7 @@ exports.updateNews = asyncHandler(async (req, res) => {
         if (err) console.error("Erreur lors de la suppression du fichier:", err);
       });
     }
-    return res
-      .status(404)
-      .json({ success: false, message: "Article non trouvé" });
+    throw new NotFoundError("Article non trouvé.");
   }
 
   let update = { ...req.body };
@@ -371,16 +364,14 @@ exports.deleteNews = asyncHandler(async (req, res) => {
   const numId = parseInt(id);
 
   if (Number.isNaN(numId)) {
-    return res.status(400).json({ success: false, message: "ID invalide" });
+    throw new ValidationError("ID invalide.");
   }
 
   // 1. Trouver l'article AVANT la suppression pour récupérer les données, y compris l'image
   const deleted = await News.findByPk(numId);
 
   if (!deleted) {
-    return res
-      .status(404)
-      .json({ success: false, message: "Article non trouvé" });
+    throw new NotFoundError("Article non trouvé.");
   }
 
   const imageToDeleteUrl = deleted.image;

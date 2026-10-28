@@ -7,6 +7,13 @@ const Document = require("../models/Document");
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
 
+const {
+  ValidationError,
+  UnauthorizedError,
+  ForbiddenError,
+  NotFoundError,
+} = require("../utils/customErrors");
+
 // Configuration centralisée des cookies conformément à la Directive 2 (CORS & Sécurité)
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -34,23 +41,23 @@ exports.login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
-    return api.error(res, "Email et mot de passe requis.", 400);
+    throw new ValidationError("Email et mot de passe requis.");
   }
 
   const emailNormalized = email.toLowerCase().trim();
   const user = await User.findOne({ where: { email: emailNormalized } });
 
   if (!user || !user.password_hash) {
-    return api.error(res, "Identifiants incorrects ou compte non initialisé.", 401);
+    throw new UnauthorizedError("Identifiants incorrects ou compte non initialisé.");
   }
 
   if (!user.isActive) {
-    return api.error(res, "Ce compte a été désactivé.", 403);
+    throw new ForbiddenError("Ce compte a été désactivé.");
   }
 
   const isMatch = await bcrypt.compare(password, user.password_hash);
   if (!isMatch) {
-    return api.error(res, "Identifiants incorrects.", 401);
+    throw new UnauthorizedError("Identifiants incorrects.");
   }
 
   const token = jwt.sign(
@@ -107,13 +114,13 @@ exports.setupPassword = asyncHandler(async (req, res) => {
   const { token, password } = req.body;
 
   if (!token || !password) {
-    return api.error(res, "Token et mot de passe requis.", 400);
+    throw new ValidationError("Token et mot de passe requis.");
   }
 
   const user = await User.findOne({ where: { registrationToken: token } });
 
   if (!user) {
-    return api.error(res, "Lien d'invitation invalide ou expiré.", 400);
+    throw new ValidationError("Lien d'invitation invalide ou expiré.");
   }
 
   const salt = await bcrypt.genSalt(10);
@@ -179,7 +186,7 @@ exports.getMe = asyncHandler(async (req, res) => {
   });
 
   if (!user) {
-    return api.error(res, "Utilisateur introuvable.", 404);
+    throw new NotFoundError("Utilisateur introuvable.");
   }
 
   const tests = await TestElegibilite.findAll({

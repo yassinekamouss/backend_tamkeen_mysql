@@ -16,18 +16,26 @@ const transporter = nodemailer.createTransport({
  * @param {string} to Destinataire
  * @param {string} subject Sujet de l'email
  * @param {string} html  Contenu HTML de l'email
+ * @returns {Promise<{ success: boolean, error?: string }>}
  */
 async function sendEmail(to, subject, html) {
+  if (!process.env.SMTP_HOST || !process.env.SMTP_USER) {
+    console.warn(`[EMAIL] SMTP non configuré. Envoi simulé vers ${to} : "${subject}"`);
+    return { success: false, simulated: true, error: "SMTP not configured" };
+  }
+
   try {
     await transporter.sendMail({
-      from: process.env.FROM_EMAIL,
+      from: process.env.FROM_EMAIL || "contact@tamkeen.ma",
       to,
       subject,
-      html
+      html,
     });
-    console.log(`✅ Email envoyé à ${to}`);
+    console.log(`✅ [EMAIL] Email envoyé avec succès à ${to}`);
+    return { success: true };
   } catch (error) {
-    console.error("❌ Erreur lors de l'envoi de l'email :", error);
+    console.error("❌ [EMAIL] Erreur lors de l'envoi de l'email :", error.message);
+    return { success: false, error: error.message };
   }
 }
 

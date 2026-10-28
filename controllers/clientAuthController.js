@@ -3,6 +3,8 @@ const User = require("../models/User");
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
 
+const { NotFoundError } = require("../utils/customErrors");
+
 exports.setupPassword = authController.setupPassword;
 exports.login = authController.login;
 exports.getMe = authController.getMe;
@@ -21,7 +23,7 @@ exports.updateProfile = asyncHandler(async (req, res) => {
 
   const user = await User.findByPk(userId);
   if (!user) {
-    return api.error(res, "Utilisateur introuvable.", 404);
+    throw new NotFoundError("Utilisateur introuvable.");
   }
 
   if (nom !== undefined) user.nom = nom;

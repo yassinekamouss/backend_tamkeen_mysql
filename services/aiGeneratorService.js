@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const fetch = require("node-fetch");
 const handlebars = require("handlebars");
+const { LlmServiceError } = require("../utils/customErrors");
 
 /**
  * Service d'Extraction LLM & Hydratation Handlebars
@@ -12,7 +13,7 @@ const handlebars = require("handlebars");
 exports.generateReportDataAndHtml = async (extractedText, dossierInfo = {}) => {
   const apiKey = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    throw new Error("Clé d'API LLM non configurée (DEEPSEEK_API_KEY ou OPENAI_API_KEY absente).");
+    throw new LlmServiceError("Clé d'API LLM non configurée (DEEPSEEK_API_KEY ou OPENAI_API_KEY absente).");
   }
 
   const rawBaseUrl = process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com";
@@ -119,14 +120,14 @@ Veuillez analyser ces pièces et générer l'objet JSON correspondant au schéma
 
   if (!response.ok) {
     const errText = await response.text();
-    throw new Error(`Échec de la requête API LLM (${response.status}): ${errText}`);
+    throw new LlmServiceError(`Échec de la requête API LLM (${response.status}): ${errText}`);
   }
 
   const data = await response.json();
   const rawContent = data.choices?.[0]?.message?.content;
 
   if (!rawContent) {
-    throw new Error("L'API LLM a renvoyé un contenu vide.");
+    throw new LlmServiceError("L'API LLM a renvoyé un contenu vide.");
   }
 
   // Directive 1 MLOps : Sécurisation absolue de l'output JSON (Sanitization par Regex)
@@ -147,7 +148,7 @@ Veuillez analyser ces pièces et générer l'objet JSON correspondant au schéma
     parsedJson = JSON.parse(cleanJsonStr);
   } catch (parseErr) {
     console.error("[LLM Sanitization Error] Échec du parse JSON. Contenu brut:", rawContent);
-    throw new Error(`Format JSON invalide généré par le LLM: ${parseErr.message}`);
+    throw new LlmServiceError(`Format JSON invalide généré par le LLM: ${parseErr.message}`);
   }
 
   // Hydratation du template Handlebars
@@ -159,7 +160,7 @@ Veuillez analyser ces pièces et générer l'objet JSON correspondant au schéma
   );
 
   if (!fs.existsSync(templatePath)) {
-    throw new Error(`Template Handlebars introuvable à la racine: ${templatePath}`);
+    throw new LlmServiceError(`Template Handlebars introuvable à la racine: ${templatePath}`);
   }
 
   const templateSource = fs.readFileSync(templatePath, "utf-8");

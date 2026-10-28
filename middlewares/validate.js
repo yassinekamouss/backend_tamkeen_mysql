@@ -22,6 +22,8 @@ function ensure(obj, path, rules, errors, location) {
   }
 }
 
+const { ValidationError } = require("../utils/customErrors");
+
 function validate(schema = {}) {
   return (req, res, next) => {
     const errors = [];
@@ -30,13 +32,7 @@ function validate(schema = {}) {
     ensure(req.params, "params", schema.params, errors, "params");
 
     if (errors.length) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message: "Données invalides",
-          details: errors,
-        });
+      return next(new ValidationError("Données invalides", errors));
     }
     next();
   };

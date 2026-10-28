@@ -10,6 +10,8 @@ const { logActivity } = require("../utils/activity");
 const sendEmail = require("../utils/email");
 const { parseTelephones } = require("../services/eligibiliteService");
 
+const { ValidationError, NotFoundError } = require("../utils/customErrors");
+
 // Obtenir tous les utilisateurs
 exports.getAllUsers = asyncHandler(async (req, res) => {
   const { role } = req.query;
@@ -35,7 +37,7 @@ exports.getAllUsers = asyncHandler(async (req, res) => {
 exports.getClientsByConsultant = asyncHandler(async (req, res) => {
   const adminId = parseInt(req.params.adminId, 10);
   if (isNaN(adminId) || adminId <= 0) {
-    return api.error(res, "ID de consultant invalide.", 400);
+    throw new ValidationError("ID de consultant invalide.");
   }
 
   const dossiers = await Dossier.findAll({
@@ -240,7 +242,7 @@ exports.exportUsers = asyncHandler(async (req, res) => {
 exports.getUserById = asyncHandler(async (req, res) => {
   const user = await User.findByPk(req.params.id);
   if (!user) {
-    return res.status(404).json({ message: "Utilisateur non trouvé" });
+    throw new NotFoundError("Utilisateur non trouvé.");
   }
   const plain = user.get ? user.get({ plain: true }) : user;
   return res.status(200).json({
@@ -249,34 +251,26 @@ exports.getUserById = asyncHandler(async (req, res) => {
   });
 });
 
-
 // Mettre à jour un utilisateur
 exports.updateUser = asyncHandler(async (req, res) => {
-  try {
-    const { ...rest } = req.body;
-    const updatePayload = { ...rest };
-    if (typeof rest.telephone === "string" && rest.telephone.trim() !== "") {
-      updatePayload.telephones = [rest.telephone.trim()];
-      delete updatePayload.telephone;
-    }
-
-    const updateData = { ...updatePayload };
-
-    await User.update(updateData, { where: { id: req.params.id } });
-    const updated = await User.findByPk(req.params.id);
-
-    if (!updated) {
-      return res.status(404).json({ message: "Utilisateur non trouvé" });
-    }
-
-    res.status(200).json({
-      ...updated.toJSON(),
-      _id: updated.id,
-    });
-  } catch (error) {
-    console.error(error);
-    res
-      .status(500)
-      .json({ message: "Erreur lors de la mise à jour de l'utilisateur" });
+  const { ...rest } = req.body;
+  const updatePayload = { ...rest };
+  if (typeof rest.telephone === "string" && rest.telephone.trim() !== "") {
+    updatePayload.telephones = [rest.telephone.trim()];
+    delete updatePayload.telephone;
   }
+
+  const updateData = { ...updatePayload };
+
+  await User.update(updateData, { where: { id: req.params.id } });
+  const updated = await User.findByPk(req.params.id);
+
+  if (!updated) {
+    throw new NotFoundError("Utilisateur non trouvé.");
+  }
+
+  return res.status(200).json({
+    ...updated.toJSON(),
+    _id: updated.id,
+  });
 });

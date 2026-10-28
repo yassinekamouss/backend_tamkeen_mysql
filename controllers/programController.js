@@ -4,6 +4,11 @@ const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
 const { logActivity } = require("../utils/activity");
 const axios = require("axios");
+const {
+  ValidationError,
+  NotFoundError,
+  LlmServiceError,
+} = require("../utils/customErrors");
 
 // Add file manager utility for programs
 const fileManager = require("../utils/fileManager");
@@ -51,7 +56,7 @@ exports.getProgramById = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const program = await Program.findByPk(id);
   if (!program) {
-    return api.error(res, "Programme non trouvé", 404);
+    throw new NotFoundError("Programme non trouvé.");
   }
   const plain = program.get ? program.get({ plain: true }) : program;
   return api.ok(res, { program: { ...plain, _id: program.id } });
@@ -63,7 +68,7 @@ exports.updateProgram = asyncHandler(async (req, res) => {
   await Program.update(pickAllowed(req.body), { where: { id } });
   const updatedProgram = await Program.findByPk(id);
   if (!updatedProgram) {
-    return api.error(res, "Programme non trouvé", 404);
+    throw new NotFoundError("Programme non trouvé.");
   }
   try {
     await logActivity(req, {
@@ -96,7 +101,7 @@ exports.deleteProgram = asyncHandler(async (req, res) => {
     }
   }
   if (!deletedProgram) {
-    return api.error(res, "Programme non trouvé", 404);
+    throw new NotFoundError("Programme non trouvé.");
   }
   try {
     await logActivity(req, {
@@ -116,7 +121,7 @@ exports.toggleProgramActive = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const program = await Program.findByPk(id);
   if (!program) {
-    return api.error(res, "Programme non trouvé", 404);
+    throw new NotFoundError("Programme non trouvé.");
   }
   program.isActive = !program.isActive;
   await program.save();
@@ -145,7 +150,7 @@ exports.updateProgramHero = asyncHandler(async (req, res) => {
 
   const program = await Program.findByPk(id);
   if (!program) {
-    return api.error(res, "Programme non trouvé", 404);
+    throw new NotFoundError("Programme non trouvé.");
   }
 
   // Convertir isHero en boolean
@@ -245,7 +250,7 @@ exports.generateMagicRules = asyncHandler(async (req, res) => {
   const { prompt, programId, context } = req.body;
 
   if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
-    return api.error(res, "Le prompt d'instructions est requis.", 400);
+    throw new ValidationError("Le prompt d'instructions est requis.");
   }
 
   let enrichedContext = context || {};
@@ -264,11 +269,11 @@ exports.generateMagicRules = asyncHandler(async (req, res) => {
     }
   }
 
-  const fastApiUrl = process.env.FASTAPI_URL || "http://localhost:8000";
+  const fastApiUrl = process.env.MLOPS_SERVICE_URL || process.env.FASTAPI_URL || "http://localhost:8000";
 
   try {
     const response = await axios.post(
-      `${fastApiUrl}/api/v1/rules/generate`,
+      `${fastApiUrl.replace(/\/+$/, "")}/api/v1/rules/generate`,
       {
         prompt: prompt.trim(),
         context: enrichedContext,
@@ -283,20 +288,17 @@ exports.generateMagicRules = asyncHandler(async (req, res) => {
   } catch (error) {
     console.error("[generateMagicRules] Error forwarding to FastAPI:", error?.message);
 
-    if (error.code === "ECONNREFUSED" || error.code === "ENOTFOUND") {
-      return api.error(
-        res,
-        "Le microservice IA (FastAPI) est actuellement inaccessible. Veuillez vous assurer qu'il est démarré sur le port 8000.",
-        502
+    if (error.code === "ECONNREFUSED" || error.code === "ENOTFOUND" || error.code === "ETIMEDOUT") {
+      throw new LlmServiceError(
+        "Le microservice IA (FastAPI) est actuellement inaccessible ou a expiré. Veuillez vérifier qu'il est démarré sur le port 8000."
       );
     }
 
-    const status = error.response?.status || 500;
     const message =
       error.response?.data?.detail ||
       error.response?.data?.message ||
       "Erreur lors de la génération des règles par l'IA.";
 
-    return api.error(res, message, status);
+    throw new LlmServiceError(message, error.response?.data);
   }
 });

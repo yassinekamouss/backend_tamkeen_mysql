@@ -1,3 +1,5 @@
+const { UnauthorizedError, ForbiddenError } = require("../utils/customErrors");
+
 /**
  * Middleware RBAC de validation des rôles utilisateurs
  * @param {...string} allowedRoles - Ex: 'ADMIN', 'CONSULTANT', 'CLIENT'
@@ -10,30 +12,18 @@ const authorizeRole = (...allowedRoles) => {
       const currentRole = req.user?.role || req.admin?.role;
 
       if (!currentRole) {
-        return res.status(401).json({
-          success: false,
-          from: "authorizeRole",
-          message: "Utilisateur non authentifié.",
-        });
+        throw new UnauthorizedError("Utilisateur non authentifié.");
       }
 
       if (!roles.includes(currentRole)) {
-        console.error(`[authorizeRole] Access denied. Expected one of: ${roles.join(", ")}, but got: ${currentRole}`);
-        return res.status(403).json({
-          success: false,
-          from: "authorizeRole",
-          message: `Accès refusé : rôle '${currentRole}' non autorisé (requis : ${roles.join(", ")}).`,
-        });
+        throw new ForbiddenError(
+          `Accès refusé : rôle '${currentRole}' non autorisé (requis : ${roles.join(", ")}).`
+        );
       }
 
       next();
     } catch (error) {
-      console.error("Erreur authorizeRole:", error);
-      return res.status(500).json({
-        success: false,
-        from: "authorizeRole",
-        message: "Erreur serveur d'autorisation.",
-      });
+      next(error);
     }
   };
 };
