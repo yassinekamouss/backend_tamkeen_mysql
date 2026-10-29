@@ -563,3 +563,148 @@ exports.deleteDocument = asyncHandler(async (req, res) => {
     documentId,
   });
 });
+
+/**
+ * GET /api/dossiers/:dossierId/files/:filename
+ * Téléchargement sécurisé d'un fichier privé de dossier avec contrôle d'accès strict
+ */
+exports.downloadDossierFile = asyncHandler(async (req, res) => {
+  const dossierId = parseInt(req.params.dossierId, 10);
+  if (isNaN(dossierId) || dossierId <= 0) {
+    throw new ValidationError("ID de dossier invalide.");
+  }
+
+  const rawFilename = req.params.filename;
+  if (!rawFilename || typeof rawFilename !== "string") {
+    throw new ValidationError("Nom de fichier requis.");
+  }
+
+  // Assainissement strict contre le Path Traversal
+  const safeFilename = path.basename(rawFilename);
+  if (safeFilename !== rawFilename || safeFilename.includes("..") || safeFilename.includes("\0")) {
+    throw new ValidationError("Nom de fichier invalide.");
+  }
+
+  // 1. Vérification de l'existence du dossier
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) {
+    throw new NotFoundError("Dossier introuvable.");
+  }
+
+  // 2. Contrôle des droits d'accès
+  const isClient = req.user.role === "CLIENT";
+  const isAdminOrConsultant =
+    req.user.isAdminTable ||
+    req.user.role === "Administrateur" ||
+    req.user.role === "Consultant";
+
+  if (isClient && dossier.client_id !== req.user.id) {
+    throw new ForbiddenError("Accès non autorisé aux fichiers de ce dossier.");
+  }
+
+  if (!isClient && !isAdminOrConsultant) {
+    throw new ForbiddenError("Accès non autorisé.");
+  }
+
+  // 3. Résolution du chemin sur disque
+  const uploadsBaseDir = process.env.NODE_ENV === "production"
+    ? path.join(__dirname, "../../public_html/uploads")
+    : path.join(__dirname, "../uploads");
+
+  const dossierFilePath = path.join(uploadsBaseDir, "dossiers", String(dossierId), safeFilename);
+  const reportFilePath = path.join(uploadsBaseDir, "reports", safeFilename);
+
+  let targetFilePath = null;
+  if (fs.existsSync(dossierFilePath)) {
+    targetFilePath = dossierFilePath;
+  } else if (safeFilename.startsWith(`Rapport_Investissement_${dossierId}_`) && fs.existsSync(reportFilePath)) {
+    targetFilePath = reportFilePath;
+  } else {
+    // Vérifier si le fichier correspond à un Document en base
+    const doc = await Document.findOne({
+      where: {
+        dossier_id: dossierId,
+        [Op.or]: [{ filename: safeFilename }, { original_name: safeFilename }],
+      },
+    });
+
+    if (doc && doc.file_path) {
+      const candidate = path.resolve(uploadsBaseDir, "..", doc.file_path);
+      if (candidate.startsWith(path.resolve(uploadsBaseDir)) && fs.existsSync(candidate)) {
+        targetFilePath = candidate;
+      }
+    }
+  }
+
+  if (!targetFilePath || !fs.existsSync(targetFilePath)) {
+    throw new NotFoundError("Fichier introuvable sur le serveur.");
+  }
+
+  // Vérification de confinement de répertoire (Directory Traversal Defense)
+  const resolvedTarget = path.resolve(targetFilePath);
+  const resolvedBase = path.resolve(uploadsBaseDir);
+  if (!resolvedTarget.startsWith(resolvedBase)) {
+    throw new ForbiddenError("Accès interdit.");
+  }
+
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  return res.sendFile(resolvedTarget);
+});
+
+/**
+ * GET /uploads/reports/:filename
+ * Téléchargement sécurisé d'un rapport PDF avec extraction du dossierId et contrôle de propriété
+ */
+exports.downloadReportFile = asyncHandler(async (req, res) => {
+  const rawFilename = req.params.filename;
+  const safeFilename = path.basename(rawFilename);
+
+  if (safeFilename !== rawFilename || safeFilename.includes("..") || safeFilename.includes("\0")) {
+    throw new ValidationError("Nom de fichier invalide.");
+  }
+
+  // Extraction du dossierId à partir de Rapport_Investissement_<dossierId>_...
+  const match = safeFilename.match(/^Rapport_Investissement_(\d+)_/i);
+  let dossierId = match ? parseInt(match[1], 10) : null;
+
+  if (!dossierId) {
+    const doc = await Document.findOne({ where: { filename: safeFilename } });
+    if (doc) dossierId = doc.dossier_id;
+  }
+
+  if (!dossierId) {
+    throw new NotFoundError("Rapport introuvable.");
+  }
+
+  const dossier = await Dossier.findByPk(dossierId);
+  if (!dossier) throw new NotFoundError("Dossier associé introuvable.");
+
+  const isClient = req.user.role === "CLIENT";
+  const isAdminOrConsultant =
+    req.user.isAdminTable ||
+    req.user.role === "Administrateur" ||
+    req.user.role === "Consultant";
+
+  if (isClient && dossier.client_id !== req.user.id) {
+    throw new ForbiddenError("Accès non autorisé à ce rapport.");
+  }
+
+  if (!isClient && !isAdminOrConsultant) {
+    throw new ForbiddenError("Accès non autorisé.");
+  }
+
+  const uploadsBaseDir = process.env.NODE_ENV === "production"
+    ? path.join(__dirname, "../../public_html/uploads")
+    : path.join(__dirname, "../uploads");
+
+  const reportFilePath = path.join(uploadsBaseDir, "reports", safeFilename);
+  const resolvedTarget = path.resolve(reportFilePath);
+  const resolvedBase = path.resolve(uploadsBaseDir);
+
+  if (!resolvedTarget.startsWith(resolvedBase) || !fs.existsSync(resolvedTarget)) {
+    throw new NotFoundError("Fichier de rapport introuvable sur le disque.");
+  }
+
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  return res.sendFile(resolvedTarget);
+});

@@ -60,9 +60,13 @@ exports.login = asyncHandler(async (req, res) => {
     throw new UnauthorizedError("Identifiants incorrects.");
   }
 
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured on the server.");
+  }
+
   const token = jwt.sign(
     { id: user.id, email: user.email, role: user.role },
-    process.env.JWT_SECRET || "default_secret",
+    process.env.JWT_SECRET,
     { expiresIn: "7d" }
   );
 
@@ -128,9 +132,13 @@ exports.setupPassword = asyncHandler(async (req, res) => {
   user.registrationToken = null; // Invalidation du token après utilisation
   await user.save();
 
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured on the server.");
+  }
+
   const authToken = jwt.sign(
     { id: user.id, email: user.email, role: user.role },
-    process.env.JWT_SECRET || "default_secret",
+    process.env.JWT_SECRET,
     { expiresIn: "7d" }
   );
 

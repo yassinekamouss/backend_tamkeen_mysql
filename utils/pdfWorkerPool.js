@@ -94,7 +94,9 @@ class PdfWorkerPool {
 }
 
 // Instance singleton configurée depuis l'environnement
-const defaultConcurrency = parseInt(process.env.PDF_CONCURRENCY_LIMIT, 10) || 1;
+// F6: Concurrence strictement bornée à 1 sur VPS 4 vCPU / 8 Go RAM pour éliminer les risques d'OOM
+const parsedConcurrency = parseInt(process.env.PDF_CONCURRENCY_LIMIT, 10);
+const defaultConcurrency = (!isNaN(parsedConcurrency) && parsedConcurrency > 0) ? Math.min(parsedConcurrency, 1) : 1;
 const defaultTimeout = parseInt(process.env.PDF_RENDER_TIMEOUT_MS, 10) || 60000;
 const defaultPool = new PdfWorkerPool(defaultConcurrency, defaultTimeout);
 

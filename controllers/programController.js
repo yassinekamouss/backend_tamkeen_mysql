@@ -270,6 +270,15 @@ exports.generateMagicRules = asyncHandler(async (req, res) => {
   }
 
   const fastApiUrl = process.env.MLOPS_SERVICE_URL || process.env.FASTAPI_URL || "http://localhost:8000";
+  const internalSecret = process.env.INTERNAL_WEBHOOK_SECRET || process.env.INTERNAL_API_SECRET || "";
+
+  const headers = {
+    "Content-Type": "application/json",
+  };
+  if (internalSecret) {
+    headers["X-Internal-Secret"] = internalSecret;
+    headers["Authorization"] = `Bearer ${internalSecret}`;
+  }
 
   try {
     const response = await axios.post(
@@ -280,7 +289,7 @@ exports.generateMagicRules = asyncHandler(async (req, res) => {
       },
       {
         timeout: 30000, // 30s timeout pour génération LLM
-        headers: { "Content-Type": "application/json" },
+        headers,
       }
     );
 
@@ -294,6 +303,12 @@ exports.generateMagicRules = asyncHandler(async (req, res) => {
       );
     }
 
+    if (error.response?.status === 401 || error.response?.status === 403) {
+      throw new LlmServiceError(
+        "Échec d'authentification interne avec le microservice IA. Vérifiez la configuration de INTERNAL_WEBHOOK_SECRET."
+      );
+    }
+
     const message =
       error.response?.data?.detail ||
       error.response?.data?.message ||
@@ -301,4 +316,5 @@ exports.generateMagicRules = asyncHandler(async (req, res) => {
 
     throw new LlmServiceError(message, error.response?.data);
   }
+
 });

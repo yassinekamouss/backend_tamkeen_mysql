@@ -103,26 +103,52 @@ async function mlopsDispatchHandler(payload, context = {}) {
     financialData = financialEngineService.calculateCompleteProjections(stepperData, mathConfig);
   }
 
-  // 3. Appel HTTP vers FastAPI avec timeout et détection d'erreur
+  // 3. Appel HTTP vers FastAPI avec authentification interne, timeout et détection d'erreur
   const mlopsBaseUrl = (process.env.MLOPS_SERVICE_URL || process.env.FASTAPI_URL || "http://localhost:8000").replace(/\/+$/, "");
   const requestUrl = `${mlopsBaseUrl}/api/v1/extract`;
+  const internalSecret = process.env.INTERNAL_WEBHOOK_SECRET || process.env.INTERNAL_API_SECRET || "";
+
+  if (!internalSecret) {
+    console.warn(
+      "[JobQueue -> MLOps] ATTENTION : INTERNAL_WEBHOOK_SECRET non configuré dans le backend Express."
+    );
+  }
+
+  const headers = {
+    "Content-Type": "application/json",
+  };
+  if (internalSecret) {
+    headers["X-Internal-Secret"] = internalSecret;
+    headers["Authorization"] = `Bearer ${internalSecret}`;
+  }
 
   console.log(`[JobQueue -> MLOps] Envoi du dossier #${dossierId} vers ${requestUrl}...`);
 
-  const response = await axios.post(
-    requestUrl,
-    {
-      dossierId,
-      files,
-      financial_data: financialData || {},
-      stepper_data: stepperData || {},
-      test_data: testData || null,
-      client_info: clientInfo || null,
-    },
-    { timeout: 60000 }
-  );
-
-  console.log(`[JobQueue -> MLOps] Dossier #${dossierId} accepté avec succès par FastAPI (Statut: ${response.status}).`);
+  let response;
+  try {
+    response = await axios.post(
+      requestUrl,
+      {
+        dossierId,
+        files,
+        financial_data: financialData || {},
+        stepper_data: stepperData || {},
+        test_data: testData || null,
+        client_info: clientInfo || null,
+      },
+      {
+        timeout: 60000,
+        headers,
+      }
+    );
+    console.log(`[JobQueue -> MLOps] Dossier #${dossierId} accepté avec succès par FastAPI (Statut: ${response.status}).`);
+  } catch (error) {
+    console.error(`[JobQueue -> MLOps] Erreur lors de l'appel FastAPI pour le dossier #${dossierId} :`, error.message);
+    if (error.response) {
+      console.error(`[JobQueue -> MLOps] FastAPI a répondu avec le statut ${error.response.status} :`, error.response.data);
+    }
+    throw error;
+  }
 
   return {
     success: true,
@@ -130,6 +156,7 @@ async function mlopsDispatchHandler(payload, context = {}) {
     status: response.data?.status || "processing",
     statusCode: response.status,
   };
+
 }
 
 module.exports = mlopsDispatchHandler;

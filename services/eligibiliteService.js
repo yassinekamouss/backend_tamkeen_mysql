@@ -9,6 +9,7 @@ const sendEmail = require("../utils/email");
 const { logActivity } = require("../utils/activity");
 const crypto = require("crypto");
 const { genererEmailEligible, genererEmailNonEligible } = require("../utils/emailTemplates");
+const jwt = require("jsonwebtoken");
 
 // 🧩 Fonction robuste pour parser les téléphones
 function parseTelephones(telephones) {
@@ -335,10 +336,20 @@ async function verifierElegibilite(req, data, options = {}) {
     emettreEvenementSocket(req, createdTest, user, eligibleProgramNamesAndLinks);
     await loggerActivite(req, createdTest, user, eligibleProgramNamesAndLinks);
 
+    let testToken = null;
+    if (process.env.JWT_SECRET) {
+      testToken = jwt.sign(
+        { testId: createdTest.id, type: "test_access" },
+        process.env.JWT_SECRET,
+        { expiresIn: "2h" }
+      );
+    }
+
     return {
       programs: eligibleProgramNamesAndLinks,
       testId: createdTest.id,
       dossierId: createdDossier ? createdDossier.id : null,
+      testToken,
     };
   } catch (error) {
     await transaction.rollback();

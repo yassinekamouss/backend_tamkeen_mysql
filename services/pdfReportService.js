@@ -186,7 +186,7 @@ const generatePdfInternal = async (dossierId, options = { is_draft_volet_1: fals
   const { dossier, htmlContent } = await prepareDossierReportData(numericDossierId, options);
 
   // Configuration durcie pour environnement VPS avec contraintes de mémoire strictes
-  const maxMemoryMb = parseInt(process.env.PUPPETEER_MAX_MEMORY_MB, 10) || 256;
+  const maxMemoryMb = Math.min(Math.max(128, parseInt(process.env.PUPPETEER_MAX_MEMORY_MB, 10) || 256), 512);
   const pdfOptions = {
     format: "A4",
     printBackground: true,
@@ -198,7 +198,9 @@ const generatePdfInternal = async (dossierId, options = { is_draft_volet_1: fals
       "--disable-dev-shm-usage", // Évite les crashs OOM sur /dev/shm (crucial sur VPS et conteneurs)
       "--disable-gpu", // Désactive l'accélération matérielle inutile sur serveur sans écran
       "--no-zygote", // Économise la mémoire des processus doublons
-      `--js-flags=--max-old-space-size=${maxMemoryMb}`, // Limite stricte de mémoire heap V8
+      `--js-flags=--max-old-space-size=${maxMemoryMb}`, // Limite stricte de mémoire heap V8 (256 Mo par défaut)
+      "--disable-javascript", // F6: Neutralise l'exécution de tout script arbitraire dans les templates PDF
+      "--blink-settings=scriptEnabled=false", // F6 Hardening: Désactive l'exécution JavaScript au niveau du moteur Blink (Chromium moderne)
       "--disable-extensions",
       "--disable-background-networking",
       "--disable-default-apps",

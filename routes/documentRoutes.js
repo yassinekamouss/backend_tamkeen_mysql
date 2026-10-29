@@ -15,6 +15,9 @@ router.post("/", clientDossierController.createDossier);
 // Récupérer la checklist dynamique
 router.get("/:dossierId/requirements", documentController.getDossierRequirements);
 
+// Télécharger un fichier privé de dossier sous authentification et vérification de propriété
+router.get("/:dossierId/files/:filename", documentController.downloadDossierFile);
+
 // Téléverser un fichier et le lier à la checklist
 router.post(
   "/:dossierId/documents",

@@ -13,16 +13,16 @@ exports.consultAgent = asyncHandler(async (req, res) => {
     return api.error(res, "Profil utilisateur requis.", 400);
   }
 
-  const effectiveSessionId = sessionId || `sess_${crypto.randomUUID().slice(0, 8)}`;
+  const effectiveSessionId = sessionId
+    ? String(sessionId).slice(0, 64)
+    : `sess_${crypto.randomUUID().slice(0, 8)}`;
 
-  // 1. Check rate limit per sessionId
-  let turnCount = 1;
-  const existingConv = await AgentConversation.findAll({
+  // 1. Efficient count query instead of findAll
+  const sessionTurnCount = await AgentConversation.count({
     where: { sessionId: effectiveSessionId },
-    order: [["createdAt", "DESC"]],
   });
 
-  if (existingConv && existingConv.length >= MAX_TURNS_PER_SESSION) {
+  if (sessionTurnCount >= MAX_TURNS_PER_SESSION) {
     return api.ok(res, {
       success: true,
       rateLimited: true,
@@ -45,9 +45,7 @@ exports.consultAgent = asyncHandler(async (req, res) => {
     });
   }
 
-  if (existingConv && existingConv.length > 0) {
-    turnCount = existingConv.length + 1;
-  }
+  const turnCount = sessionTurnCount + 1;
 
   // 2. Generate remediation advice from LLM service
   const agentResult = await generateRemediationAdvice({

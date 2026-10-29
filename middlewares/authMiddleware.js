@@ -26,7 +26,11 @@ const authMiddleware = async (req, res, next) => {
       throw new UnauthorizedError("Accès refusé : Token d'authentification manquant.");
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || "default_secret");
+    if (!process.env.JWT_SECRET) {
+      throw new Error("JWT_SECRET is not configured on the server.");
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     // Si le token provient de la table Admin
     if (decoded.isAdminTable) {

@@ -1,6 +1,28 @@
 const dotenv = require("dotenv");
 dotenv.config();
 
+// F1: Validation immédiate de la configuration de sécurité au chargement du module en production
+function assertSecurityConfig() {
+  if (process.env.NODE_ENV === "production") {
+    const secret = process.env.JWT_SECRET;
+    if (
+      !secret ||
+      !secret.trim() ||
+      secret === "default_secret" ||
+      secret === "secret"
+    ) {
+      const msg = "FATAL: JWT_SECRET environment variable is missing or insecure in production mode.";
+      console.error(msg);
+      throw new Error(msg);
+    }
+  }
+}
+
+// Déclenchement immédiat au top-level : avorte immédiatement si production sans secret valide
+if (process.env.NODE_ENV === "production") {
+  assertSecurityConfig();
+}
+
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
@@ -37,7 +59,21 @@ const allowedOrigins = process.env.FRONTEND_ORIGIN
   ? process.env.FRONTEND_ORIGIN.split(",").map((s) => s.trim())
   : ["https://www.masubvention.ma"];
 
-// app.use(helmet());
+// F4: Activation et configuration stricte de Helmet adaptée au reverse proxy Nginx et à l'API
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    crossOriginEmbedderPolicy: false,
+    frameguard: { action: "deny" },
+    hidePoweredBy: true,
+    xContentTypeOptions: true,
+    contentSecurityPolicy: false,
+    hsts:
+      process.env.NODE_ENV === "production"
+        ? { maxAge: 31536000, includeSubDomains: true }
+        : false,
+  })
+);
 
 app.use(
   cors({
@@ -45,8 +81,16 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: "10mb" }));
+app.use(
+  express.json({
+    limit: "10mb",
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+
 app.use(cookieParser());
 
 
@@ -73,11 +117,31 @@ const authLimiter = rateLimit({
 });
 
 
-if (process.env.NODE_ENV === "production") {
-  app.use("/uploads", express.static(path.join(__dirname, "../../public_html/uploads")));
-} else {
-  app.use("/uploads", express.static(path.join(__dirname, "uploads")));
-}
+// 3. SERVICE DES ASSETS PUBLICS UNIQUEMENT
+// Seuls les médias publics (news, partenaires, programs) sont servis statiquement.
+// Les répertoires privés (dossiers, reports) sont strictement exclus du service statique.
+const uploadsBaseDir = process.env.NODE_ENV === "production"
+  ? path.join(__dirname, "../../public_html/uploads")
+  : path.join(__dirname, "uploads");
+
+app.use("/uploads/news", express.static(path.join(uploadsBaseDir, "news")));
+app.use("/uploads/partenaires", express.static(path.join(uploadsBaseDir, "partenaires")));
+app.use("/uploads/programs", express.static(path.join(uploadsBaseDir, "programs")));
+
+// Protection et routage des accès directs legacy aux fichiers privés
+const authMiddleware = require("./middlewares/authMiddleware");
+const documentController = require("./controllers/documentController");
+
+app.get(
+  "/uploads/dossiers/:dossierId/:filename",
+  authMiddleware,
+  documentController.downloadDossierFile
+);
+app.get(
+  "/uploads/reports/:filename",
+  authMiddleware,
+  documentController.downloadReportFile
+);
 
 
 // 4. ROUTE RACINE : REDIRECTION (Plus professionnel que le texte brut)
@@ -206,6 +270,7 @@ app.set("io", io);
 
 async function startServer() {
   try {
+    assertSecurityConfig();
     await connectDB(); // 1. Connexion
 
     // 2. Synchronisation (MODIFIÉ)
@@ -279,4 +344,8 @@ process.on("uncaughtException", (error) => {
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
-startServer();
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { app, server, startServer, assertSecurityConfig };

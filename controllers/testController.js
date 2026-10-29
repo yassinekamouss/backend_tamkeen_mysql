@@ -4,6 +4,13 @@ const TestElegibilite = require("../models/TestElegibilite");
 const asyncHandler = require("../utils/asyncHandler");
 const api = require("../utils/apiResponse");
 const { verifierElegibilite } = require("../services/eligibiliteService");
+const jwt = require("jsonwebtoken");
+const {
+  ValidationError,
+  NotFoundError,
+  ForbiddenError,
+  UnauthorizedError,
+} = require("../utils/customErrors");
 
 exports.verifierElegibilite = asyncHandler(async (req, res) => {
   try {
@@ -75,11 +82,29 @@ exports.verifierElegibiliteAuth = asyncHandler(async (req, res) => {
 // Obtenir les tests par ID Utilisateur / Client
 exports.getTestsByPersonneId = asyncHandler(async (req, res) => {
   const { id } = req.params;
+  const targetId = parseInt(id, 10);
+  if (isNaN(targetId) || targetId <= 0) {
+    throw new ValidationError("ID utilisateur invalide.");
+  }
+
+  // Contrôle strict de propriété avec override admin
+  const isAdmin =
+    req.user?.isAdminTable === true ||
+    req.admin?.isAdminTable === true ||
+    req.user?.role === "Administrateur" ||
+    req.user?.role === "Consultant" ||
+    req.admin?.role === "Administrateur" ||
+    req.admin?.role === "Consultant";
+
+  if (!isAdmin && parseInt(req.user.id, 10) !== targetId) {
+    throw new ForbiddenError("Accès refusé : vous ne pouvez consulter que vos propres tests.");
+  }
+
   const tests = await TestElegibilite.findAll({
     where: {
       [Op.or]: [
-        { client_id: id },
-        { personneId: id },
+        { client_id: targetId },
+        { personneId: targetId },
       ],
     },
     include: [{ model: User, as: "client" }],
@@ -97,7 +122,7 @@ exports.getTestsByPersonneId = asyncHandler(async (req, res) => {
       ...json,
       _id: String(json.id),
       personne: {
-        _id: String(clientUser.id || id),
+        _id: String(clientUser.id || targetId),
         applicantType: clientUser.applicantType,
         nom: clientUser.nom,
         prenom: clientUser.prenom,
@@ -211,27 +236,114 @@ exports.getAllTests = asyncHandler(async (req, res) => {
   });
 });
 
-const { ValidationError, NotFoundError } = require("../utils/customErrors");
-
 exports.updateContactPreference = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  await TestElegibilite.update({ wannaBeContacted: true }, { where: { id } });
-  const test = await TestElegibilite.findByPk(id);
+  const testId = parseInt(id, 10);
+  if (isNaN(testId) || testId <= 0) {
+    throw new ValidationError("ID de test invalide.");
+  }
 
+  const test = req.test || (await TestElegibilite.findByPk(testId));
   if (!test) {
     throw new NotFoundError("Test non trouvé.");
   }
 
-  return res.json({ success: true, test });
+  // Si le middleware protectContactPreference n'a pas déjà validé (ex: appel direct en test unitaire),
+  // on applique le contrôle d'autorisation en défense en profondeur
+  if (!req.isContactAuthorized) {
+    let authorized = false;
+
+    // 1. Authentification session / JWT classique
+    let currentUser = req.user;
+    if (!currentUser) {
+      const authHeader = req.headers.authorization;
+      const bearer = authHeader && authHeader.startsWith("Bearer ") ? authHeader.split(" ")[1] : null;
+      const token = bearer || req.cookies?.authToken || req.cookies?.clientToken || req.cookies?.adminToken;
+      if (token && process.env.JWT_SECRET) {
+        try {
+          const decoded = jwt.verify(token, process.env.JWT_SECRET);
+          if (decoded.isAdminTable) {
+            authorized = true;
+          } else if (decoded.id && test.client_id && parseInt(decoded.id, 10) === parseInt(test.client_id, 10)) {
+            authorized = true;
+          }
+        } catch (e) {
+          // Ignorer pour vérifier ensuite le jeton de test
+        }
+      }
+    } else {
+      const isAdmin =
+        currentUser.isAdminTable === true ||
+        req.admin?.isAdminTable === true ||
+        currentUser.role === "Administrateur" ||
+        currentUser.role === "Consultant";
+
+      if (isAdmin || (test.client_id && parseInt(currentUser.id, 10) === parseInt(test.client_id, 10))) {
+        authorized = true;
+      }
+    }
+
+    // 2. Jeton temporaire signé de test (header x-test-token ou body/query token)
+    if (!authorized) {
+      const testToken =
+        req.headers["x-test-token"] ||
+        (req.headers.authorization && req.headers.authorization.startsWith("Bearer ")
+          ? req.headers.authorization.split(" ")[1]
+          : null) ||
+        req.body?.token ||
+        req.query?.token;
+
+      if (testToken && process.env.JWT_SECRET) {
+        try {
+          const decoded = jwt.verify(testToken, process.env.JWT_SECRET);
+          if (decoded && decoded.type === "test_access" && parseInt(decoded.testId, 10) === testId) {
+            authorized = true;
+          }
+        } catch (err) {
+          // Token expiré ou invalide
+        }
+      }
+    }
+
+    if (!authorized) {
+      throw new UnauthorizedError("Accès refusé : authentification ou jeton de test valide requis.");
+    }
+  }
+
+  await test.update({ wannaBeContacted: true });
+
+  // Réponse sanitisée exempte de PII
+  return api.ok(res, {
+    message: "Préférence de contact enregistrée.",
+    testId: test.id,
+    wannaBeContacted: true,
+  });
 });
 
-// Récupérer les numéros existants par email via le modèle User
+// Récupérer les numéros existants par email via le modèle User (Protégé)
 exports.getPhonesByEmail = asyncHandler(async (req, res) => {
   const { email } = req.query;
   if (!email || typeof email !== "string" || !email.trim()) {
     throw new ValidationError("Paramètre email manquant.");
   }
-  const users = await User.findAll({ where: { email: email.trim() } });
+
+  const requestedEmail = email.trim().toLowerCase();
+
+  // Contrôle strict : seul le propriétaire de l'email ou un admin peut consulter ses téléphones
+  const isAdmin =
+    req.user?.isAdminTable === true ||
+    req.admin?.isAdminTable === true ||
+    req.user?.role === "Administrateur" ||
+    req.user?.role === "Consultant" ||
+    req.admin?.role === "Administrateur" ||
+    req.admin?.role === "Consultant";
+
+  const userEmail = (req.user?.email || "").toLowerCase();
+  if (!isAdmin && (!userEmail || userEmail !== requestedEmail)) {
+    throw new ForbiddenError("Accès refusé : vous ne pouvez consulter que vos propres numéros.");
+  }
+
+  const users = await User.findAll({ where: { email: requestedEmail } });
   if (!users || users.length === 0) {
     return api.ok(res, { found: false, telephones: [] });
   }
