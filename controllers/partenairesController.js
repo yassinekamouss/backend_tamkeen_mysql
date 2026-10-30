@@ -5,8 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const { ValidationError, NotFoundError } = require("../utils/customErrors");
 
-const BASE_UPLOAD_PATH = process.env.NODE_ENV === "production"
-  ? path.join(__dirname, "../../public_html/uploads/partenaires")
+const BASE_UPLOAD_PATH = process.env.UPLOADS_DIR
+  ? path.join(path.resolve(process.env.UPLOADS_DIR), "partenaires")
   : path.join(__dirname, "../uploads/partenaires");
 
 // We store only the filename in DB; the frontend will prefix the public URL.

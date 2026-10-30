@@ -607,8 +607,8 @@ exports.downloadDossierFile = asyncHandler(async (req, res) => {
   }
 
   // 3. Résolution du chemin sur disque
-  const uploadsBaseDir = process.env.NODE_ENV === "production"
-    ? path.join(__dirname, "../../public_html/uploads")
+  const uploadsBaseDir = process.env.UPLOADS_DIR
+    ? path.resolve(process.env.UPLOADS_DIR)
     : path.join(__dirname, "../uploads");
 
   const dossierFilePath = path.join(uploadsBaseDir, "dossiers", String(dossierId), safeFilename);
@@ -693,8 +693,8 @@ exports.downloadReportFile = asyncHandler(async (req, res) => {
     throw new ForbiddenError("Accès non autorisé.");
   }
 
-  const uploadsBaseDir = process.env.NODE_ENV === "production"
-    ? path.join(__dirname, "../../public_html/uploads")
+  const uploadsBaseDir = process.env.UPLOADS_DIR
+    ? path.resolve(process.env.UPLOADS_DIR)
     : path.join(__dirname, "../uploads");
 
   const reportFilePath = path.join(uploadsBaseDir, "reports", safeFilename);

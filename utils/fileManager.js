@@ -1,10 +1,9 @@
 const fs = require("fs");
 const path = require("path");
 
-const BASE_UPLOAD_PATH_PROGRAMS =
-  process.env.NODE_ENV === "production"
-    ? path.join(__dirname, "../../public_html/uploads/programs")
-    : path.join(__dirname, "../uploads/programs");
+const BASE_UPLOAD_PATH_PROGRAMS = process.env.UPLOADS_DIR
+  ? path.join(path.resolve(process.env.UPLOADS_DIR), "programs")
+  : path.join(__dirname, "../uploads/programs");
 
 /**
  * Extracts the raw filename from a program's hero image URL.

@@ -110,10 +110,12 @@ exports.loginAdmin = asyncHandler(async (req, res) => {
   );
 
   const isProd = process.env.NODE_ENV === "production";
+  const sameSite = process.env.COOKIE_SAMESITE || (isProd ? "lax" : "lax");
   res.cookie("adminToken", token, {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? "Strict" : "Lax",
+    sameSite: sameSite,
+    partitioned: sameSite === "none",
     maxAge: 24 * 60 * 60 * 1000,
   });
 
@@ -179,11 +181,13 @@ exports.deleteAdmin = asyncHandler(async (req, res) => {
 // POST /api/admin/logout
 exports.logoutAdmin = (req, res) => {
   const isProd = process.env.NODE_ENV === "production";
+  const sameSite = process.env.COOKIE_SAMESITE || (isProd ? "lax" : "lax");
 
   res.clearCookie("adminToken", {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? "Strict" : "Lax",
+    sameSite: sameSite,
+    partitioned: sameSite === "none",
   });
 
   return res.status(200).json({ success: true, message: "Déconnecté avec succès." });

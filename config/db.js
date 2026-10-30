@@ -20,6 +20,7 @@ const sequelize = new Sequelize(
   process.env.DB_PASS || 'votremotdepasse',     // Mot de passe
   {
     host: process.env.DB_HOST || 'localhost', // 'localhost' sur cPanel
+    port: parseInt(process.env.DB_PORT || '3306', 10),
     dialect: 'mysql',
     benchmark: true,
     logging: debugSql ? sqlLogger : (isProd ? false : (process.env.NODE_ENV === 'test' ? false : sqlLogger)),

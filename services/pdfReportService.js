@@ -215,10 +215,13 @@ const generatePdfInternal = async (dossierId, options = { is_draft_volet_1: fals
 
   const fileName = `Rapport_Investissement_${numericDossierId}_${Date.now()}.pdf`;
   const relativePath = path.join("uploads", "reports", fileName);
-  const absolutePath = path.join(__dirname, "..", relativePath);
+  const baseUploads = process.env.UPLOADS_DIR
+    ? path.resolve(process.env.UPLOADS_DIR)
+    : path.join(__dirname, "..", "uploads");
+  const reportsDir = path.join(baseUploads, "reports");
+  const absolutePath = path.join(reportsDir, fileName);
 
   // S'assurer que le dossier existe
-  const reportsDir = path.join(__dirname, "..", "uploads", "reports");
   if (!fs.existsSync(reportsDir)) {
     fs.mkdirSync(reportsDir, { recursive: true });
   }

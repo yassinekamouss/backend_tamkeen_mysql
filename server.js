@@ -118,10 +118,8 @@ const authLimiter = rateLimit({
 
 
 // 3. SERVICE DES ASSETS PUBLICS UNIQUEMENT
-// Seuls les médias publics (news, partenaires, programs) sont servis statiquement.
-// Les répertoires privés (dossiers, reports) sont strictement exclus du service statique.
-const uploadsBaseDir = process.env.NODE_ENV === "production"
-  ? path.join(__dirname, "../../public_html/uploads")
+const uploadsBaseDir = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
   : path.join(__dirname, "uploads");
 
 app.use("/uploads/news", express.static(path.join(uploadsBaseDir, "news")));

@@ -9,9 +9,9 @@ const fs = require("fs");
  */
 const createUploadMiddleware = (targetFolder) => {
   // 1. Définition du chemin de base de l'upload (commun)
-  const baseUploadDir = process.env.NODE_ENV === "production"
-    ? path.join(__dirname, "../../public_html/uploads") // Base pour la production
-    : path.join(__dirname, "../uploads");             // Base pour le développement
+  const baseUploadDir = process.env.UPLOADS_DIR
+    ? path.resolve(process.env.UPLOADS_DIR)
+    : path.join(__dirname, "../uploads");
 
   // 2. Définition du chemin spécifique (combiné avec targetFolder)
   // note: we don't create the folder here at app startup anymore.

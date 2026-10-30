@@ -131,10 +131,12 @@ const storage = multer.diskStorage({
       return cb(new ValidationError("ID de dossier invalide."));
     }
 
+    const baseUploads = process.env.UPLOADS_DIR
+      ? path.resolve(process.env.UPLOADS_DIR)
+      : path.join(__dirname, "..", "uploads");
+
     const uploadPath = path.join(
-      __dirname,
-      "..",
-      "uploads",
+      baseUploads,
       "dossiers",
       String(dossierId)
     );

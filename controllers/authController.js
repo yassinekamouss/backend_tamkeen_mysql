@@ -15,10 +15,13 @@ const {
 } = require("../utils/customErrors");
 
 // Configuration centralisée des cookies conformément à la Directive 2 (CORS & Sécurité)
+const isProdAuth = process.env.NODE_ENV === "production";
+const authSameSite = process.env.COOKIE_SAMESITE || (isProdAuth ? "lax" : "lax");
 const COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+  secure: isProdAuth,
+  sameSite: authSameSite,
+  partitioned: authSameSite === "none",
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 jours
 };
 
