@@ -21,13 +21,18 @@ exports.getRequests = asyncHandler(async (req, res) => {
   if (!dossier) {
     throw new NotFoundError("Dossier introuvable.");
   }
+  const isClient = req.user?.role === "CLIENT";
   const isAdminOrConsultant =
     req.user?.isAdminTable ||
     req.user?.role === "Administrateur" ||
     req.user?.role === "Consultant";
 
-  if (!isAdminOrConsultant && String(dossier.client_id) !== String(userId)) {
+  if (isClient && String(dossier.client_id) !== String(userId)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
+  }
+
+  if (!isClient && !isAdminOrConsultant) {
+    throw new ForbiddenError("Accès non autorisé.");
   }
 
   const requests = await DossierRequest.findAll({
@@ -66,12 +71,7 @@ exports.createRequest = asyncHandler(async (req, res) => {
   if (!dossier) {
     throw new NotFoundError("Dossier introuvable.");
   }
-  const isAdminOrConsultant =
-    req.user?.isAdminTable ||
-    req.user?.role === "Administrateur" ||
-    req.user?.role === "Consultant";
-
-  if (!isAdminOrConsultant && String(dossier.client_id) !== String(userId)) {
+  if (String(dossier.client_id) !== String(userId)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
@@ -122,12 +122,7 @@ exports.replyToRequest = asyncHandler(async (req, res) => {
   if (!dossier) {
     throw new NotFoundError("Dossier introuvable.");
   }
-  const isAdminOrConsultant =
-    req.user?.isAdminTable ||
-    req.user?.role === "Administrateur" ||
-    req.user?.role === "Consultant";
-
-  if (!isAdminOrConsultant && String(dossier.client_id) !== String(userId)) {
+  if (String(dossier.client_id) !== String(userId)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
