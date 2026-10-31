@@ -37,7 +37,7 @@ exports.getDossierRequirements = asyncHandler(async (req, res) => {
   }
 
   // Vérification des droits d'accès
-  if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
+  if (req.user.role === "CLIENT" && String(dossier.client_id) !== String(req.user.id)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
@@ -75,7 +75,7 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
     throw new NotFoundError("Dossier introuvable.");
   }
 
-  if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
+  if (req.user.role === "CLIENT" && String(dossier.client_id) !== String(req.user.id)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
@@ -156,7 +156,7 @@ exports.submitInputs = asyncHandler(async (req, res) => {
     throw new NotFoundError("Dossier introuvable.");
   }
 
-  if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
+  if (req.user.role === "CLIENT" && String(dossier.client_id) !== String(req.user.id)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
@@ -238,7 +238,7 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   }
 
   // Vérification des droits d'accès
-  if (req.user && req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
+  if (req.user && req.user.role === "CLIENT" && String(dossier.client_id) !== String(req.user.id)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
@@ -494,7 +494,7 @@ exports.deleteDocument = asyncHandler(async (req, res) => {
     throw new NotFoundError("Dossier introuvable.");
   }
 
-  if (req.user.role === "CLIENT" && dossier.client_id !== req.user.id) {
+  if (req.user.role === "CLIENT" && String(dossier.client_id) !== String(req.user.id)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
@@ -598,7 +598,7 @@ exports.downloadDossierFile = asyncHandler(async (req, res) => {
     req.user.role === "Administrateur" ||
     req.user.role === "Consultant";
 
-  if (isClient && dossier.client_id !== req.user.id) {
+  if (isClient && String(dossier.client_id) !== String(req.user.id)) {
     throw new ForbiddenError("Accès non autorisé aux fichiers de ce dossier.");
   }
 
@@ -685,7 +685,7 @@ exports.downloadReportFile = asyncHandler(async (req, res) => {
     req.user.role === "Administrateur" ||
     req.user.role === "Consultant";
 
-  if (isClient && dossier.client_id !== req.user.id) {
+  if (isClient && String(dossier.client_id) !== String(req.user.id)) {
     throw new ForbiddenError("Accès non autorisé à ce rapport.");
   }
 

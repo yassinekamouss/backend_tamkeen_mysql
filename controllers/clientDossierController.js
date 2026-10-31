@@ -101,7 +101,12 @@ exports.selectPlan = asyncHandler(async (req, res) => {
     throw new NotFoundError("Dossier introuvable.");
   }
 
-  if (dossier.client_id !== userId) {
+  const isAdminOrConsultant =
+    req.user?.isAdminTable ||
+    req.user?.role === "Administrateur" ||
+    req.user?.role === "Consultant";
+
+  if (!isAdminOrConsultant && String(dossier.client_id) !== String(userId)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
@@ -138,7 +143,12 @@ exports.upgradePlan = asyncHandler(async (req, res) => {
     throw new NotFoundError("Dossier introuvable.");
   }
 
-  if (dossier.client_id !== userId) {
+  const isAdminOrConsultant =
+    req.user?.isAdminTable ||
+    req.user?.role === "Administrateur" ||
+    req.user?.role === "Consultant";
+
+  if (!isAdminOrConsultant && String(dossier.client_id) !== String(userId)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
@@ -181,7 +191,12 @@ exports.delegateStepper = asyncHandler(async (req, res) => {
     throw new NotFoundError("Dossier introuvable.");
   }
 
-  if (dossier.client_id !== userId) {
+  const isAdminOrConsultant =
+    req.user?.isAdminTable ||
+    req.user?.role === "Administrateur" ||
+    req.user?.role === "Consultant";
+
+  if (!isAdminOrConsultant && String(dossier.client_id) !== String(userId)) {
     throw new ForbiddenError("Accès non autorisé à ce dossier.");
   }
 
