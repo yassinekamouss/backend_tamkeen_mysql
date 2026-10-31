@@ -16,9 +16,9 @@ const authMiddleware = async (req, res, next) => {
 
     if (!token) {
       if (isAdminRoute) {
-        token = req.cookies?.adminToken || req.cookies?.authToken || req.cookies?.clientToken;
+        token = req.cookies?.adminToken || req.cookies?.authToken || req.cookies?.clientToken || req.query?.token;
       } else {
-        token = req.cookies?.authToken || req.cookies?.clientToken || req.cookies?.adminToken;
+        token = req.cookies?.authToken || req.cookies?.clientToken || req.cookies?.adminToken || req.query?.token;
       }
     }
 

@@ -122,21 +122,22 @@ const uploadsBaseDir = process.env.UPLOADS_DIR
   ? path.resolve(process.env.UPLOADS_DIR)
   : path.join(__dirname, "uploads");
 
-app.use("/uploads/news", express.static(path.join(uploadsBaseDir, "news")));
-app.use("/uploads/partenaires", express.static(path.join(uploadsBaseDir, "partenaires")));
-app.use("/uploads/programs", express.static(path.join(uploadsBaseDir, "programs")));
+// Support direct (/uploads/...) et via préfixe API (/api/uploads/...)
+app.use(["/uploads/news", "/api/uploads/news"], express.static(path.join(uploadsBaseDir, "news")));
+app.use(["/uploads/partenaires", "/api/uploads/partenaires"], express.static(path.join(uploadsBaseDir, "partenaires")));
+app.use(["/uploads/programs", "/api/uploads/programs"], express.static(path.join(uploadsBaseDir, "programs")));
 
-// Protection et routage des accès directs legacy aux fichiers privés
+// Protection et routage des accès directs aux fichiers privés (dossiers & reports)
 const authMiddleware = require("./middlewares/authMiddleware");
 const documentController = require("./controllers/documentController");
 
 app.get(
-  "/uploads/dossiers/:dossierId/:filename",
+  ["/uploads/dossiers/:dossierId/:filename", "/api/uploads/dossiers/:dossierId/:filename"],
   authMiddleware,
   documentController.downloadDossierFile
 );
 app.get(
-  "/uploads/reports/:filename",
+  ["/uploads/reports/:filename", "/api/uploads/reports/:filename"],
   authMiddleware,
   documentController.downloadReportFile
 );
