@@ -111,9 +111,29 @@ async function creerNouveauUser(data, transaction) {
 // Créer le test d'éligibilité (lié au client_id)
 async function creerTestElegibilite(user, data, eligiblePrograms, transaction) {
   const currentYear = new Date().getFullYear();
-  const y1 = currentYear - 1;
-  const y2 = currentYear - 2;
-  const y3 = currentYear - 3;
+
+  // Rassembler tous les chiffres d'affaires dynamiquement
+  const chiffreAffaires = {};
+  Object.keys(data).forEach((k) => {
+    if (k.startsWith("chiffreAffaire") && data[k] !== undefined && data[k] !== "") {
+      const parsed = parseFloat(data[k]);
+      if (!isNaN(parsed)) {
+        chiffreAffaires[k] = parsed;
+      }
+    }
+  });
+
+  // Si aucun CA n'est renseigné pour une entreprise récente, on enregistre 0
+  const isDemarrage =
+    !data.anneeCreation ||
+    data.anneeCreation === "annee-en-cours" ||
+    data.anneeCreation === "en-cours-creation" ||
+    data.anneeCreation === String(currentYear) ||
+    data.anneeCreation === String(currentYear - 1);
+
+  if (Object.keys(chiffreAffaires).length === 0 && isDemarrage) {
+    chiffreAffaires[`chiffreAffaire${currentYear}`] = 0;
+  }
 
   return await TestElegibilite.create(
     {
@@ -123,20 +143,7 @@ async function creerTestElegibilite(user, data, eligiblePrograms, transaction) {
       region: data.region,
       statutJuridique: data.statutJuridique,
       anneeCreation: data.anneeCreation,
-      chiffreAffaires: {
-        [`chiffreAffaire${y3}`]:
-          parseFloat(data[`chiffreAffaire${y3}`]) ||
-          parseFloat(data.chiffreAffaire2022) ||
-          undefined,
-        [`chiffreAffaire${y2}`]:
-          parseFloat(data[`chiffreAffaire${y2}`]) ||
-          parseFloat(data.chiffreAffaire2023) ||
-          undefined,
-        [`chiffreAffaire${y1}`]:
-          parseFloat(data[`chiffreAffaire${y1}`]) ||
-          parseFloat(data.chiffreAffaire2024) ||
-          undefined,
-      },
+      chiffreAffaires,
       montantInvestissement: data.montantInvestissement,
       numberOfEmployees: data.numberOfEmployees || null,
       programmesEligibles: eligiblePrograms.map((p) => p.name.fr),

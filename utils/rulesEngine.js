@@ -10,21 +10,35 @@ function normalizeString(v) {
 // Build a normalized user profile limited to eligibility-relevant fields
 function buildUserProfile(formData = {}) {
   const currentYear = new Date().getFullYear();
-  const years = [currentYear - 1, currentYear - 2, currentYear - 3];
 
-  // Compute max chiffre d'affaires among the 3 latest years, with legacy fallback 2022/2023/2024
-  const valuesDynamic = years
-    .map((y) => toNumber(formData[`chiffreAffaire${y}`]))
-    .filter((v) => v !== undefined);
+  // Collect all provided chiffre d'affaires values dynamically
+  const caValues = [];
+  Object.keys(formData).forEach((k) => {
+    if (k.toLowerCase().startsWith("chiffreaffaire")) {
+      const val = toNumber(formData[k]);
+      if (val !== undefined) {
+        caValues.push(val);
+      }
+    }
+  });
 
-  const valuesFallback = [
-    toNumber(formData.chiffreAffaire2022),
-    toNumber(formData.chiffreAffaire2023),
-    toNumber(formData.chiffreAffaire2024),
-  ].filter((v) => v !== undefined);
+  const anneeCreation = normalizeString(formData.anneeCreation);
+  const isDemarrage =
+    !anneeCreation ||
+    anneeCreation === "annee-en-cours" ||
+    anneeCreation === "en-cours-creation" ||
+    anneeCreation === String(currentYear) ||
+    anneeCreation === String(currentYear - 1);
 
-  const all = valuesDynamic.length ? valuesDynamic : valuesFallback;
-  const caMax = all.length ? Math.max(...all) : undefined;
+  // Pour une entreprise en démarrage, 0 MAD de chiffre d'affaires historique est parfaitement légitime
+  let caMax;
+  if (caValues.length > 0) {
+    caMax = Math.max(...caValues);
+  } else if (isDemarrage) {
+    caMax = 0;
+  } else {
+    caMax = undefined;
+  }
 
   const applicantType = normalizeString(formData.applicantType);
 
@@ -35,7 +49,7 @@ function buildUserProfile(formData = {}) {
     region: normalizeString(formData.region),
     statut_juridique: normalizeString(formData.statutJuridique),
     type_applicant: applicantType,
-    annee_creation: normalizeString(formData.anneeCreation),
+    annee_creation: anneeCreation,
     chiffre_affaires: caMax,
     montant_investissement: normalizeString(formData.montantInvestissement),
   };
@@ -64,8 +78,17 @@ function compare(userValue, operator, ruleValue) {
   switch (op) {
     case "=":
     case "==":
-      if (typeof userValue === "string" && typeof ruleValue === "string")
-        return strEq(userValue.trim(), ruleValue.trim());
+      if (typeof userValue === "string" && typeof ruleValue === "string") {
+        const uv = userValue.trim();
+        const rv = ruleValue.trim();
+        if (
+          (uv === "annee-en-cours" || uv === "en-cours-creation") &&
+          rv === String(new Date().getFullYear())
+        ) {
+          return true;
+        }
+        return strEq(uv, rv);
+      }
       return userValue === ruleValue;
     case "!=":
     case "!==":
@@ -101,6 +124,23 @@ function compare(userValue, operator, ruleValue) {
         typeof userValue === "string"
           ? userValue.trim().toLowerCase()
           : userValue;
+
+      // Correspondance dynamique si l'utilisateur a choisi "annee-en-cours"
+      if (uv === "annee-en-cours" || uv === "en-cours-creation") {
+        const curYear = String(new Date().getFullYear());
+        if (
+          arr.some(
+            (v) =>
+              v === uv ||
+              v === curYear ||
+              v === "annee-en-cours" ||
+              v === "en-cours-creation"
+          )
+        ) {
+          return true;
+        }
+      }
+
       return arr.some((v) => (typeof uv === "string" ? v === uv : v === uv));
     }
     case "notin": {

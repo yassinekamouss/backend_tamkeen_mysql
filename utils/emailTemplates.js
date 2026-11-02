@@ -14,22 +14,18 @@ function genererBlocNom(user) {
 
 // Générer le texte des chiffres d'affaires
 function genererChiffresAffairesTxt(created) {
-  const currentYear = new Date().getFullYear();
-  const y1 = currentYear - 1;
-  const y2 = currentYear - 2;
-  const y3 = currentYear - 3;
-
   const ca = created.chiffreAffaires || {};
-  const display = [
-    { year: y3, value: ca[`chiffreAffaire${y3}`] ?? ca.chiffreAffaire2022 },
-    { year: y2, value: ca[`chiffreAffaire${y2}`] ?? ca.chiffreAffaire2023 },
-    { year: y1, value: ca[`chiffreAffaire${y1}`] ?? ca.chiffreAffaire2024 },
-  ];
+  const entries = Object.entries(ca)
+    .filter(([_, v]) => v != null)
+    .map(([k, v]) => {
+      const yearLabel = k.replace("chiffreAffaire", "");
+      return `${yearLabel ? `Année ${yearLabel}` : "CA"} : ${v} DH`;
+    });
 
-  if (display.some((d) => d.value != null)) {
-    return display.map((d) => `${d.year} : ${d.value ?? "—"} DH`).join("\n");
+  if (entries.length > 0) {
+    return entries.join("\n");
   } else {
-    return "Non renseigné";
+    return "0 DH (Entreprise en démarrage / Non renseigné)";
   }
 }
 
