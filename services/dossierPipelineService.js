@@ -7,6 +7,13 @@ const Program = require("../models/Program");
 const documentParserService = require("./documentParserService");
 const aiGeneratorService = require("./aiGeneratorService");
 const financialEngineService = require("./financialEngineService");
+const {
+  resolveDetailedBranch,
+  formatBankLabel,
+  formatFinancingDetails,
+  extractClientContact,
+  buildHistoricalCaSummary,
+} = require("../utils/tpmeReferentiel");
 
 /**
  * Worker / Orchestrateur de Pipeline FSM (Asynchrone et Non-Bloquant)
@@ -102,34 +109,6 @@ exports.processDossier = async (dossierId, io = null) => {
   }
 };
 
-const SECTOR_LABELS = {
-  "IND-AUTO": "Industrie Automobile & Composants",
-  "IND-AERO": "Industrie Aéronautique & Spatiale",
-  "IND-ELEC": "Industrie Électrique & Électronique",
-  "AGRO": "Industrie Agroalimentaire & Transformation",
-  "TEXTILE": "Textile, Habillement & Confection",
-  "CHIMIE": "Industrie Chimique & Parachimique",
-  "PHARMA": "Industrie Pharmaceutique & Médicale",
-  "METALLURGIE": "Métallurgie, Mécanique & Électromécanique",
-  "ENERGIE": "Énergies Renouvelables & Transition Énergétique",
-  "DIGITAL": "Technologies de l'Information & Digitalisation",
-  "SERVICES": "Services Industriels & Logistique Spécialisée",
-  "FabricationMeubles": "Fabrication de Meubles & Industrie du Bois",
-};
-
-const BANK_LABELS = {
-  AWB: "Attijariwafa Bank",
-  BP: "Banque Populaire",
-  BOA: "Bank of Africa",
-  BMCE: "Bank of Africa",
-  CDM: "Crédit du Maroc",
-  SG: "Société Générale Maroc",
-  CIH: "CIH Bank",
-  CAM: "Crédit Agricole du Maroc",
-  CFG: "CFG Bank",
-  ALBARID: "Al Barid Bank",
-};
-
 /**
  * Construit un objet JSON complet pour le rapport d'investissement
  * basé sur les saisies Stepper, les résultats du test d'éligibilité et le moteur financier déterministe.
@@ -167,24 +146,35 @@ exports.buildBaselineReportJson = async (dossierId) => {
 
   const projections = financialEngineService.calculateCompleteProjections(stepper, mathConfig);
 
-  const formatCa = (num) => {
-    if (!num || num === "0" || num === "Non renseigné") return "0";
-    const val = Number(String(num).replace(/[^\d]/g, ""));
-    return val > 0 ? val.toLocaleString("fr-FR").replace(/\u202F/g, " ") : "0";
-  };
-
-  const caObj = testRecord && typeof testRecord.chiffreAffaires === "object" ? testRecord.chiffreAffaires : {};
+  const rawDateCreation = testRecord?.anneeCreation ? String(testRecord.anneeCreation) : "Non renseigné";
+  const caSummary = buildHistoricalCaSummary({
+    dateCreation: rawDateCreation,
+    anneeCreation: testRecord?.anneeCreation,
+    testChiffreAffaires: testRecord?.chiffreAffaires,
+  });
   const clientFullName = `${client.prenom || ""} ${client.nom || ""}`.trim() || "Direction Générale";
+  const { telephone: repTelephone, email: repEmail } = extractClientContact(client);
   const companyName = client.nomEntreprise || testRecord?.nomEntreprise || "Entreprise Bénéficiaire";
-  const humanBranche =
-    testRecord?.branche || SECTOR_LABELS[stepper.secteur_activite] || testRecord?.secteurTravail || "Industrie & Services";
+  const resolvedBranch = resolveDetailedBranch({
+    secteurCode: stepper.secteur_activite,
+    brancheCode: stepper.branche_activite,
+    testBranche: testRecord?.branche,
+    testSecteur: testRecord?.secteurTravail,
+  });
+  const humanBranche = resolvedBranch.detailedLabel;
   const regionName = stepper.region_id || testRecord?.region || "Casablanca-Settat";
   const provinceName = stepper.province_id || "Casablanca";
   const totalCapex = projections.programme_investissement?.total_mad || 0;
+  const financingDetails = formatFinancingDetails({
+    modeFinancement: stepper.mode_financement,
+    partFondsPropres: stepper.part_fonds_propres,
+    totalCapex,
+    financementInfo: projections.programme_investissement?.financement,
+  });
 
   const narratives = {
     section_1: `L'entreprise démontre un alignement direct avec les objectifs de la Charte d'Investissement. L'implantation dans la région ${regionName} et la dynamique du secteur d'activité (${humanBranche}) confèrent au projet une éligibilité optimale aux primes territoriales et sectorielles prévues par le dispositif d'appui aux TPME.`,
-    section_2: `Le programme d'investissement s'établit à un montant global de ${totalCapex.toLocaleString("fr-FR")} MAD. La structure financière retenue (${stepper.mode_financement === "MIXTE" ? "Mixte" : "100% Fonds Propres"}) garantit un ratio d'endettement maîtrisé et des flux de trésorerie prévisionnels confortables pour couvrir les besoins d'exploitation.`,
+    section_2: `Le programme d'investissement s'établit à un montant global de ${totalCapex.toLocaleString("fr-FR")} MAD. La structure financière retenue (${financingDetails.modeLabel}) garantit un ratio d'endettement maîtrisé et des flux de trésorerie prévisionnels confortables pour couvrir les besoins d'exploitation.`,
     section_3: `Le projet prévoit la création de ${stepper.emplois_directs || 3} emplois directs stables et pérennes, générant un impact socio-économique positif sur le bassin d'emploi local. Le renforcement des compétences et la montée en qualification des collaborateurs consolideront durablement la valeur ajoutée régionale.`,
     section_4: `Le calendrier d'exécution et le choix des équipements de production garantissent une mise en service opérationnelle efficiente. L'entreprise dispose d'un carnet de commandes et de perspectives de marché favorables permettant d'atteindre un chiffre d'affaires prévisionnel de croisière de ${(stepper.ca_cible_croisiere || 4000000).toLocaleString("fr-FR")} MAD.`,
   };
@@ -199,9 +189,9 @@ exports.buildBaselineReportJson = async (dossierId) => {
       entreprise: {
         nom: companyName,
         forme_juridique: testRecord?.statutJuridique || "SARL",
-        date_creation: testRecord?.anneeCreation ? String(testRecord.anneeCreation) : "Non renseigné",
+        date_creation: rawDateCreation,
         branche_activite: humanBranche,
-        activite_statutaire: humanBranche,
+        activite_statutaire: resolvedBranch.branchLabel,
         activite_detaillee: `Projet d'investissement et de développement des activités de ${humanBranche}`,
         capital_social: "100 000",
         actionnaires: `${clientFullName} (Associé Principal)`,
@@ -210,15 +200,14 @@ exports.buildBaselineReportJson = async (dossierId) => {
         identifiant_fiscal: "Non renseigné",
         cnss: "Non renseigné",
         representant_legal: clientFullName,
+        representant_telephone: repTelephone,
+        representant_email: repEmail,
         adresse_siege: stepper.adresse_projet && stepper.adresse_projet !== "N/A" ? stepper.adresse_projet : provinceName,
-        ca_historique: {
-          ca_2023: formatCa(caObj.chiffreAffaire2023 || caObj.chiffreAffaire2022),
-          ca_2024: formatCa(caObj.chiffreAffaire2024 || caObj.chiffreAffaire2023),
-          ca_2025: formatCa(caObj.chiffreAffaire2025 || caObj.chiffreAffaire2024),
-        },
+        ca_historique: caSummary.caHistorique,
+        ca_historique_display: caSummary.display,
       },
       projet: {
-        description: `Projet d'investissement de ${companyName} portant sur l'acquisition d'équipements de pointe, l'aménagement d'unités opérationnelles et la création d'emplois qualifiés dans la région ${regionName}.`,
+        description: `Projet d'investissement de ${companyName} dans la branche ${humanBranche}, portant sur l'acquisition d'équipements, l'aménagement d'unités opérationnelles et la création d'emplois qualifiés dans la région ${regionName}.`,
         lieu_realisation: provinceName,
         region: regionName,
         coordonnees_gps: stepper.gps_coordinates || "N/A",
@@ -229,8 +218,10 @@ exports.buildBaselineReportJson = async (dossierId) => {
         branche_activite: humanBranche,
         activite_projet: `Développement et extension des capacités opérationnelles en ${humanBranche}`,
         biens_services: `Production et solutions techniques spécialisées en ${humanBranche}`,
-        mode_financement: stepper.mode_financement === "MIXTE" ? "Mixte (Fonds Propres + Dette bancaire)" : "100% Fonds Propres",
-        banque_partenaire: BANK_LABELS[stepper.banque_partenaire] || stepper.banque_partenaire || "Attijariwafa Bank",
+        mode_financement: financingDetails.modeLabel,
+        part_apport: financingDetails.partApportLabel,
+        part_apport_pct: financingDetails.partFondsPropresPct,
+        banque_partenaire: formatBankLabel(stepper.banque_partenaire),
       },
     },
     programme_investissement: projections.programme_investissement,

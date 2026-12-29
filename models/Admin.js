@@ -38,6 +38,16 @@ const Admin = sequelize.define(
       allowNull: false,
       defaultValue: "Consultant",
     },
+
+    reset_password_token_hash: {
+      type: DataTypes.STRING(64),
+      allowNull: true,
+    },
+
+    reset_password_expires_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
   },
   {
     tableName: "admins",

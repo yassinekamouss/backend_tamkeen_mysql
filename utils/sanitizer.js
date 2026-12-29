@@ -45,10 +45,12 @@ function stripMarkdown(text) {
     // Supprimer les balises de titres et numérotation
     l = l.replace(/^#{1,6}\s*/, "");
     l = l.replace(/^\d+\.\d+\.?\s*/, "");
-    // Supprimer les en-têtes préambules parasites
-    if (/^\*?DOSSIER D'ARGUMENTATION/i.test(l)) continue;
-    if (/Soumis à la Commission Régionale/i.test(l)) continue;
-    if (/Cadre de référence\s*:/i.test(l)) continue;
+    // Supprimer uniquement les lignes courtes d'en-têtes préambules parasites
+    if (l.length < 140) {
+      if (/^\*?DOSSIER D'ARGUMENTATION/i.test(l)) continue;
+      if (/^Soumis à la Commission Régionale/i.test(l)) continue;
+      if (/^Cadre de référence\s*:/i.test(l)) continue;
+    }
     if (/^[-=_*]{3,}$/.test(l)) continue;
     // Supprimer les lignes de tableau markdown
     if (l.startsWith("|") && l.endsWith("|")) {

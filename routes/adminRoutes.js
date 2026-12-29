@@ -10,13 +10,16 @@ const {
   updateAdmin,
   getAdminProfile, 
   logoutAdmin,
-  resetPassword
+  forgotPasswordAdmin,
+  confirmResetPasswordAdmin,
 } = require("../controllers/adminController");
 const authAdmin = require("../middlewares/authAdmin");
 const  authorizeRole  = require("../middlewares/authorizeRole");
 
 // Public
 router.post("/login", loginAdmin);
+router.post("/forgot-password", forgotPasswordAdmin);
+router.post("/reset-password", confirmResetPasswordAdmin);
 router.post("/logout", logoutAdmin);
 
 // Protected
@@ -26,7 +29,6 @@ router.get("/me", authAdmin,getAdminProfile);
 router.get("/others", authAdmin, authorizeRole("Administrateur"), getOtherAdmins);
 router.delete("/:id", authAdmin ,authorizeRole("Administrateur"), deleteAdmin);
 router.put("/:id", authAdmin ,authorizeRole("Administrateur"), updateAdmin);
-router.post("/:id/reset-password", authAdmin ,authorizeRole("Administrateur"), resetPassword);
 
 const programController = require("../controllers/programController");
 const magicRulesLimiter = require("../middlewares/magicRulesLimiter");

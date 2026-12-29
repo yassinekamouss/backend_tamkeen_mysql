@@ -9,6 +9,8 @@ exports.setupPassword = authController.setupPassword;
 exports.login = authController.login;
 exports.getMe = authController.getMe;
 exports.logout = authController.logout;
+exports.forgotPassword = authController.forgotPassword;
+exports.resetPassword = authController.resetPassword;
 
 /**
  * PUT /api/auth/me

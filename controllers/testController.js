@@ -101,12 +101,7 @@ exports.getTestsByPersonneId = asyncHandler(async (req, res) => {
   }
 
   const tests = await TestElegibilite.findAll({
-    where: {
-      [Op.or]: [
-        { client_id: targetId },
-        { personneId: targetId },
-      ],
-    },
+    where: { client_id: targetId },
     include: [{ model: User, as: "client" }],
     order: [["createdAt", "DESC"]],
   });

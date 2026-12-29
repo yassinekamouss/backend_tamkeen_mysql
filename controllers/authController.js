@@ -6,6 +6,10 @@ const Dossier = require("../models/Dossier");
 const Document = require("../models/Document");
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
+const {
+  requestClientPasswordReset,
+  confirmClientPasswordReset,
+} = require("../services/passwordResetService");
 
 const {
   ValidationError,
@@ -193,7 +197,14 @@ exports.getMe = asyncHandler(async (req, res) => {
   const userId = req.user.id;
 
   const user = await User.findByPk(userId, {
-    attributes: { exclude: ["password_hash"] },
+    attributes: {
+      exclude: [
+        "password_hash",
+        "registrationToken",
+        "reset_password_token_hash",
+        "reset_password_expires_at",
+      ],
+    },
   });
 
   if (!user) {
@@ -232,4 +243,17 @@ exports.getMe = asyncHandler(async (req, res) => {
 exports.logout = asyncHandler(async (req, res) => {
   clearAuthCookies(res);
   return api.ok(res, { message: "Déconnexion réussie." });
+});
+
+exports.forgotPassword = asyncHandler(async (req, res) => {
+  const { email } = req.body || {};
+  const result = await requestClientPasswordReset(email);
+  return api.ok(res, { message: result.message });
+});
+
+exports.resetPassword = asyncHandler(async (req, res) => {
+  const { token, password } = req.body || {};
+  const result = await confirmClientPasswordReset(token, password);
+  clearAuthCookies(res);
+  return api.ok(res, { message: result.message });
 });

@@ -124,13 +124,20 @@ runTest("1. Scénario Principal Casablanca (Zone A, IND-AUTO, Eco-transition, CA
   assert.strictEqual(result.cpc.impots_resultats["2029"], 24568.8, "Impôts 2029 = 24 568.80 MAD");
   assert.strictEqual(result.cpc.resultat_net["2029"], 98275.2, "Résultat Net 2029 = 98 275.20 MAD");
 
-  // 1.11 Impacts socio-économiques
+  // 1.11 Impacts socio-économiques (#6 : plus de doublement automatique × 2 des emplois indirects)
   assert.strictEqual(result.impacts_socio_economiques.emplois_directs, 10);
-  assert.strictEqual(result.impacts_socio_economiques.emplois_indirects, 20);
+  assert.strictEqual(result.impacts_socio_economiques.emplois_indirects, 0);
+  assert.strictEqual(result.impacts_socio_economiques.has_emplois_indirects, false);
   assert.strictEqual(result.impacts_socio_economiques.ca_global.total, 9500000); // 400k+1.4M+1.7M+2M+2M+2M = 9.5M
   assert.strictEqual(result.impacts_socio_economiques.directs.total, 10);
-  assert.strictEqual(result.impacts_socio_economiques.indirects.total, 20);
+  assert.strictEqual(result.impacts_socio_economiques.indirects.total, 0);
   assert.strictEqual(result.impacts_socio_economiques.effectif_cumule.total, 10);
+
+  // Vérification si le cabinet saisit explicitement des emplois indirects
+  const withExplicitIndirects = calculateFinancialPlan({ ...inputs, emplois_indirects: 5 });
+  assert.strictEqual(withExplicitIndirects.impacts_socio_economiques.emplois_indirects, 5);
+  assert.strictEqual(withExplicitIndirects.impacts_socio_economiques.indirects.total, 5);
+  assert.strictEqual(withExplicitIndirects.impacts_socio_economiques.has_emplois_indirects, true);
 });
 
 // --- TEST 2 : Zone B (Settat dans Casablanca-Settat, Oujda dans Oriental) ---
@@ -239,6 +246,51 @@ runTest("5. Surcharge personnalisée via math_config", () => {
 
   // Profil custom : 30% An 1 = 300 000 MAD
   assert.strictEqual(result.cpc.ca["2026"], 300000);
+});
+
+// --- TEST 6 : Rubrique Infrastructures (capex_infrastructures) (#8) ---
+runTest("6. Rubrique Infrastructures incluse dans CAPEX, Planning 3 ans et Amortissements (#8)", () => {
+  const result = calculateFinancialPlan({
+    region_id: "Casablanca-Settat",
+    province_id: "Casablanca",
+    regime_foncier: "ACQUISITION",
+    nature_projet: "CREATION",
+    secteur_activite: "MANUF",
+    branche_activite: "MANUF-19",
+    emplois_directs: 8,
+    is_activite_prioritaire: true,
+    capex_etudes: 50000,
+    capex_foncier: 200000,
+    capex_immeuble: 300000,
+    capex_infrastructures: 500000,
+    capex_amenagement: 200000,
+    capex_materiel: 700000,
+    capex_divers: 50000,
+    mode_financement: "100_FONDS_PROPRES",
+    annee_demarrage: 2026,
+    ca_cible_croisiere: 4000000,
+    profil_montee_charge: "STANDARD",
+    ratio_cogs: 25,
+    salaire_moyen_brut: 5000,
+  });
+
+  // Total CAPEX = 50k + 200k + 300k + 500k + 200k + 700k + 50k = 2 000 000 MAD
+  assert.strictEqual(result.programme_investissement.total_mad, 2000000);
+  assert.strictEqual(result.programme_investissement.rubriques.infrastructures, 500000);
+
+  // Planning Infrastructures : 50% An 1 / 50% An 2
+  assert.strictEqual(result.programme_investissement.planning.infrastructures["2026"], 250000);
+  assert.strictEqual(result.programme_investissement.planning.infrastructures["2027"], 250000);
+  assert.strictEqual(result.programme_investissement.planning.infrastructures["2028"], 0);
+
+  // La somme exacte du planning sur 3 ans doit égaler total_mad (2 000 000 MAD)
+  const pTot = result.programme_investissement.planning.total;
+  const sumPlanning = Math.round((pTot["2026"] + pTot["2027"] + pTot["2028"]) * 100) / 100;
+  assert.strictEqual(sumPlanning, 2000000, "Somme du planning 3 ans doit égaler total_mad");
+
+  // Dotation annuelle : (700k + 200k)/5 = 180k + 500k/10 = 50k -> 230k/an (An 1-5), 50k (An 6)
+  assert.strictEqual(result.cpc.dotations_exploitation["2026"], 230000);
+  assert.strictEqual(result.cpc.dotations_exploitation["2031"], 50000);
 });
 
 console.log("\n=======================================================");

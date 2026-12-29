@@ -116,6 +116,18 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === "production" ? 5 : 100,
+  message: {
+    success: false,
+    message: "Trop de demandes de réinitialisation. Veuillez réessayer dans 15 minutes.",
+    error: "Trop de demandes de réinitialisation. Veuillez réessayer dans 15 minutes.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 
 // 3. SERVICE DES ASSETS PUBLICS UNIQUEMENT
 const uploadsBaseDir = process.env.UPLOADS_DIR
@@ -187,6 +199,8 @@ app.get("/api/health", (req, res) => {
 const adminPath = process.env.ADMIN_URL_PREFIX || "/api/admin";
 
 // Routes API
+app.use("/api/auth/forgot-password", passwordResetLimiter);
+app.use("/api/auth/reset-password", passwordResetLimiter);
 app.use("/api/auth", authRoutes);
 app.use("/api/dossiers", dossierRoutes);
 app.use("/api/documents", dossierRoutes);
@@ -194,11 +208,15 @@ app.use("/api/test", testRoutes);
 app.use("/api/programs", programRoutes);
 app.use("/api/document-types", documentTypeRoutes);
 app.use(adminPath + "/login", authLimiter);
+app.use(adminPath + "/forgot-password", passwordResetLimiter);
+app.use(adminPath + "/reset-password", passwordResetLimiter);
 app.use(adminPath, adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/news", newsRoutes);
 app.use("/api/partenaires", partenairesRoutes);
+app.use("/api/client-auth/forgot-password", passwordResetLimiter);
+app.use("/api/client-auth/reset-password", passwordResetLimiter);
 app.use("/api/client-auth", clientAuthRoutes);
 app.use("/api/internal", internalRoutes);
 

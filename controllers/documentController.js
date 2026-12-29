@@ -16,6 +16,7 @@ const TestElegibilite = require("../models/TestElegibilite");
 const User = require("../models/User");
 const financialEngineService = require("../services/financialEngineService");
 const jobQueueEngine = require("../services/queue/jobQueueEngine");
+const { resolveIsActivitePrioritaire } = require("../utils/tpmeReferentiel");
 const {
   ValidationError,
   NotFoundError,
@@ -277,7 +278,13 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
   }
 
   // Sauvegarde ou mise à jour de TpmeStepperInput
-  const parseBool = (val) => val === true || val === "true" || val === 1 || val === "1";
+  // La prime d'activité prioritaire est déterminée automatiquement par le système à partir de la branche officielle
+  const resolvedSecteur = stepperData.secteur_activite || "MANUF";
+  const resolvedBranche = stepperData.branche_activite || "MANUF-19";
+  const autoIsPrioritaire = resolveIsActivitePrioritaire({
+    brancheCode: resolvedBranche,
+    secteurCode: resolvedSecteur,
+  });
 
   const stepperFields = {
     dossier_id: dossier.id,
@@ -288,18 +295,15 @@ exports.submitStepperWithDocuments = asyncHandler(async (req, res) => {
     regime_foncier: stepperData.regime_foncier || "ACQUISITION",
     titre_foncier: stepperData.titre_foncier || null,
     nature_projet: stepperData.nature_projet || "CREATION",
-    secteur_activite: stepperData.secteur_activite || "MANUF",
-    branche_activite: stepperData.branche_activite || "MANUF-19",
+    secteur_activite: resolvedSecteur,
+    branche_activite: resolvedBranche,
     emplois_directs: stepperData.emplois_directs !== undefined ? parseInt(stepperData.emplois_directs, 10) : 1,
-    is_activite_prioritaire: parseBool(
-      stepperData.is_activite_prioritaire !== undefined
-        ? stepperData.is_activite_prioritaire
-        : (stepperData.is_eco_transition !== undefined ? stepperData.is_eco_transition : req.body.is_activite_prioritaire)
-    ),
+    is_activite_prioritaire: autoIsPrioritaire,
     banque_partenaire: stepperData.banque_partenaire || "AWB",
     capex_etudes: stepperData.capex_etudes !== undefined ? Number(stepperData.capex_etudes) : 0,
     capex_foncier: stepperData.capex_foncier !== undefined ? Number(stepperData.capex_foncier) : 0,
     capex_immeuble: stepperData.capex_immeuble !== undefined ? Number(stepperData.capex_immeuble) : 0,
+    capex_infrastructures: stepperData.capex_infrastructures !== undefined ? Number(stepperData.capex_infrastructures) : 0,
     capex_amenagement: stepperData.capex_amenagement !== undefined ? Number(stepperData.capex_amenagement) : 0,
     capex_materiel: stepperData.capex_materiel !== undefined ? Number(stepperData.capex_materiel) : 0,
     capex_divers: stepperData.capex_divers !== undefined ? Number(stepperData.capex_divers) : 0,

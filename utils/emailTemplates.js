@@ -1,3 +1,49 @@
+// Helpers URL front (100% pilotés par variables d'environnement, aucun domaine hardcodé)
+function getPrimaryFrontendUrl() {
+  const raw = (process.env.FRONTEND_ORIGIN || "").trim();
+  if (!raw) {
+    throw new Error(
+      "Variable d'environnement FRONTEND_ORIGIN manquante pour générer les liens d'e-mail."
+    );
+  }
+  const first = raw.split(",")[0].trim();
+  if (!first) {
+    throw new Error(
+      "Variable d'environnement FRONTEND_ORIGIN invalide pour générer les liens d'e-mail."
+    );
+  }
+  return first.replace(/\/+$/, "");
+}
+
+function getAdminFrontendPrefix() {
+  const explicit = (process.env.ADMIN_FRONT_PREFIX || "").trim();
+  if (explicit) {
+    return `/${explicit.replace(/^\/+|\/+$/g, "")}`;
+  }
+  const apiPrefix = (process.env.ADMIN_URL_PREFIX || "").trim();
+  if (!apiPrefix) {
+    throw new Error(
+      "Variable d'environnement ADMIN_URL_PREFIX (ou ADMIN_FRONT_PREFIX) manquante pour générer les liens d'administration."
+    );
+  }
+  const stripped = apiPrefix.replace(/^\/api(?=\/|$)/i, "").replace(/\/+$/g, "");
+  if (!stripped) {
+    throw new Error(
+      "Variable d'environnement ADMIN_URL_PREFIX invalide pour générer les liens d'administration."
+    );
+  }
+  return stripped.startsWith("/") ? stripped : `/${stripped}`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // Générer le bloc nom pour l'email
 function genererBlocNom(user) {
   if (user.applicantType === "morale") {
@@ -237,7 +283,81 @@ function genererEmailNonEligible(user, data, created) {
 `;
 }
 
+// Générer l'email de réinitialisation de mot de passe (client ou admin)
+function genererEmailResetPassword({
+  displayName = "",
+  resetUrl,
+  expirationMinutes = 60,
+  isAdmin = false,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const safeName = escapeHtml(displayName.trim());
+  const safeUrl = escapeHtml(resetUrl);
+  const accentColor = isAdmin ? "#ea580c" : "#1a73e8";
+  const accentBg = isAdmin ? "#fff7ed" : "#e8f0fe";
+  const accentBorder = isAdmin ? "#fdba74" : "#bfdbfe";
+  const spaceLabel = isAdmin ? "Espace Administration" : "Espace Client";
+
+  return `
+  <div style="background:#f5f5f5;padding:40px 0;font-family:'Segoe UI',Arial,sans-serif;">
+    <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;
+                padding:40px;box-shadow:0 4px 20px rgba(0,0,0,0.06);
+                color:#2d3748;line-height:1.7;font-size:15px;">
+
+      <div style="text-align:center;margin-bottom:28px;">
+        <img src="${frontendUrl}/tamkeen.png" alt="Tamkeen Center"
+             width="120" style="display:block;margin:0 auto 18px;" />
+        <div style="display:inline-block;padding:4px 12px;border-radius:999px;background:${accentBg};color:${accentColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:12px;">
+          ${spaceLabel}
+        </div>
+        <h2 style="color:#191c1d;margin:0;font-size:24px;font-weight:600;">
+          Réinitialisation de votre mot de passe
+        </h2>
+        <div style="width:60px;height:3px;background:${accentColor};margin:16px auto 0;border-radius:2px;"></div>
+      </div>
+
+      <p>Bonjour${safeName ? ` <strong>${safeName}</strong>` : ""},</p>
+
+      <p>Nous avons reçu une demande de réinitialisation du mot de passe associé à votre compte ${spaceLabel.toLowerCase()} sur <strong>Tamkeen Center / MaSubvention.ma</strong>.</p>
+
+      <div style="background:${accentBg};border:1px solid ${accentBorder};border-radius:8px;padding:24px;margin:28px 0;text-align:center;">
+        <p style="margin:0 0 18px;color:#2d3748;font-size:14px;">
+          Cliquez sur le bouton ci-dessous pour définir un nouveau mot de passe :
+        </p>
+        <a href="${safeUrl}"
+           style="background:${accentColor};color:#ffffff;text-decoration:none;padding:13px 26px;border-radius:6px;font-weight:bold;display:inline-block;font-size:15px;">
+          Réinitialiser mon mot de passe
+        </a>
+        <p style="margin:16px 0 0;font-size:12px;color:#5f6368;">
+          Ce lien est à usage unique et expirera dans <strong>${expirationMinutes} minutes</strong>.
+        </p>
+      </div>
+
+      <p style="font-size:13px;color:#5f6368;">
+        Si le bouton ne fonctionne pas, copiez-collez ce lien dans votre navigateur :
+      </p>
+      <p style="font-size:12px;word-break:break-all;background:#f8f9fa;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;color:#414754;">
+        ${safeUrl}
+      </p>
+
+      <p style="font-size:13px;color:#5f6368;margin-top:20px;">
+        Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail en toute sécurité : votre mot de passe actuel reste inchangé.
+      </p>
+
+      <div style="border-top:1px solid #e2e8f0;margin-top:32px;padding-top:20px;text-align:center;">
+        <p style="font-weight:600;font-size:15px;margin:0 0 4px;color:#2d3748;">L'équipe Tamkeen</p>
+        <p style="font-size:12px;color:#6b7280;margin:0;">Centre d'accompagnement &amp; développement</p>
+      </div>
+
+    </div>
+  </div>
+`;
+}
+
 module.exports = {
+  getPrimaryFrontendUrl,
+  getAdminFrontendPrefix,
   genererEmailEligible,
   genererEmailNonEligible,
+  genererEmailResetPassword,
 };

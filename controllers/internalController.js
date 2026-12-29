@@ -11,35 +11,16 @@ const sendEmail = require("../utils/email");
 const api = require("../utils/apiResponse");
 const asyncHandler = require("../utils/asyncHandler");
 const { logActivity } = require("../utils/activity");
-
-const SECTOR_LABELS = {
-  "IND-AUTO": "Industrie Automobile & Composants",
-  "IND-AERO": "Industrie Aéronautique & Spatiale",
-  "IND-ELEC": "Industrie Électrique & Électronique",
-  "AGRO": "Industrie Agroalimentaire & Transformation",
-  "TEXTILE": "Textile, Habillement & Confection",
-  "CHIMIE": "Industrie Chimique & Parachimique",
-  "PHARMA": "Industrie Pharmaceutique & Médicale",
-  "METALLURGIE": "Métallurgie, Mécanique & Électromécanique",
-  "ENERGIE": "Énergies Renouvelables & Transition Énergétique",
-  "DIGITAL": "Technologies de l'Information & Digitalisation",
-  "SERVICES": "Services Industriels & Logistique Spécialisée",
-  "FabricationMeubles": "Fabrication de Meubles & Industrie du Bois",
-};
-
-const BANK_LABELS = {
-  AWB: "Attijariwafa Bank",
-  BP: "Banque Populaire",
-  BOA: "Bank of Africa",
-  BMCE: "Bank of Africa",
-  CDM: "Crédit du Maroc",
-  SG: "Société Générale Maroc",
-  CIH: "CIH Bank",
-  CAM: "Crédit Agricole du Maroc",
-  CFG: "CFG Bank",
-  ALBARID: "Al Barid Bank",
-};
 const { deepSanitizeArabic, stripMarkdown } = require("../utils/sanitizer");
+const {
+  resolveDetailedBranch,
+  formatBankLabel,
+  formatFinancingDetails,
+  extractClientContact,
+  normalizeCapitalSocial,
+  buildHistoricalCaSummary,
+  isBlankOrPlaceholder,
+} = require("../utils/tpmeReferentiel");
 
 /**
  * POST /api/internal/webhook/dossier-completed
@@ -84,26 +65,80 @@ exports.handleDossierCompletedWebhook = asyncHandler(async (req, res) => {
   const ent = cleanJson.presentation_generale.entreprise;
   const proj = cleanJson.presentation_generale.projet;
 
-  if (ent.nom === "Non renseigné" || !ent.nom) {
+  if (isBlankOrPlaceholder(ent.nom)) {
     ent.nom = dossier.client?.nomEntreprise || "Entreprise Bénéficiaire";
   }
-  if (ent.branche_activite === "Non renseigné" || !ent.branche_activite) {
-    ent.branche_activite = testRecord?.branche || SECTOR_LABELS[stepper.secteur_activite] || testRecord?.secteurTravail || "Industrie & Services";
+  if (ent.capital_social) {
+    ent.capital_social = normalizeCapitalSocial(ent.capital_social);
   }
-  if (proj.branche_activite === "Non renseigné" || !proj.branche_activite) {
-    proj.branche_activite = SECTOR_LABELS[stepper.secteur_activite] || ent.branche_activite;
+
+  // Contact représentant légal (téléphone & email depuis le compte client si absent)
+  const { telephone: clientPhone, email: clientEmail } = extractClientContact(dossier.client);
+  if (isBlankOrPlaceholder(ent.representant_telephone)) {
+    ent.representant_telephone = clientPhone;
   }
-  if (proj.activite_projet === "Non renseigné" || !proj.activite_projet) {
+  if (isBlankOrPlaceholder(ent.representant_email)) {
+    ent.representant_email = clientEmail;
+  }
+
+  // Branche d'activité détaillée (synchronisée avec le référentiel TPME officiel)
+  const resolvedBranch = resolveDetailedBranch({
+    secteurCode: stepper.secteur_activite,
+    brancheCode: stepper.branche_activite,
+    testBranche: testRecord?.branche,
+    testSecteur: testRecord?.secteurTravail,
+    pdfBranche: !isBlankOrPlaceholder(ent.branche_activite) && ent.branche_activite !== "Industrie & Services"
+      ? ent.branche_activite
+      : null,
+  });
+  if (isBlankOrPlaceholder(ent.branche_activite) || ent.branche_activite === "Industrie & Services") {
+    ent.branche_activite = resolvedBranch.detailedLabel;
+  }
+  if (isBlankOrPlaceholder(proj.branche_activite) || proj.branche_activite === "Industrie & Services") {
+    proj.branche_activite = resolvedBranch.detailedLabel;
+  }
+  if (isBlankOrPlaceholder(proj.activite_projet)) {
     proj.activite_projet = `Création et modernisation d'unités de production et services spécialisés en ${proj.branche_activite}`;
   }
-  if (proj.biens_services === "Non renseigné" || !proj.biens_services) {
+  if (isBlankOrPlaceholder(proj.biens_services)) {
     proj.biens_services = `Prestations et solutions techniques spécialisées en ${proj.branche_activite}`;
   }
-  if (proj.banque_partenaire && BANK_LABELS[proj.banque_partenaire]) {
-    proj.banque_partenaire = BANK_LABELS[proj.banque_partenaire];
+
+  // Mode de financement & Part d'apport en %
+  const financingDetails = formatFinancingDetails({
+    modeFinancement: stepper.mode_financement || proj.mode_financement,
+    partFondsPropres: stepper.part_fonds_propres,
+    totalCapex: cleanJson.programme_investissement?.total_mad,
+    financementInfo: cleanJson.programme_investissement?.financement,
+  });
+  if (
+    isBlankOrPlaceholder(proj.mode_financement) ||
+    !String(proj.mode_financement).includes("%")
+  ) {
+    proj.mode_financement = financingDetails.modeLabel;
   }
-  if (proj.description) {
+  if (isBlankOrPlaceholder(proj.part_apport)) {
+    proj.part_apport = financingDetails.partApportLabel;
+  }
+  if (proj.part_apport_pct === undefined || proj.part_apport_pct === null) {
+    proj.part_apport_pct = financingDetails.partFondsPropresPct;
+  }
+
+  if (proj.banque_partenaire || stepper.banque_partenaire) {
+    proj.banque_partenaire = formatBankLabel(proj.banque_partenaire || stepper.banque_partenaire);
+  }
+  if (proj.description && !isBlankOrPlaceholder(proj.description)) {
     proj.description = stripMarkdown(proj.description);
+  }
+  if (isBlankOrPlaceholder(proj.description)) {
+    const fallbackNarrative =
+      cleanJson.narrative_report?.presentation_projet ||
+      cleanJson.argumentaires?.presentation_projet ||
+      "";
+    const cleanedNarrative = stripMarkdown(fallbackNarrative);
+    proj.description = !isBlankOrPlaceholder(cleanedNarrative)
+      ? cleanedNarrative
+      : `Projet d'investissement porté par ${ent.nom} dans la branche ${proj.branche_activite}, implanté dans la région ${proj.region || stepper.region_id || "Maroc"}.`;
   }
   if (cleanJson.narrative_report && typeof cleanJson.narrative_report === "object") {
     for (const k of Object.keys(cleanJson.narrative_report)) {
@@ -116,25 +151,16 @@ exports.handleDossierCompletedWebhook = asyncHandler(async (req, res) => {
     }
   }
 
-  // Historique CA
-  if (!ent.ca_historique) ent.ca_historique = {};
-  if (testRecord && testRecord.chiffreAffaires) {
-    const caObj = typeof testRecord.chiffreAffaires === "object" ? testRecord.chiffreAffaires : {};
-    const formatCa = (num) => {
-      if (!num || num === "0" || num === "Non renseigné") return "0";
-      const val = Number(String(num).replace(/[^\d]/g, ""));
-      return val > 0 ? val.toLocaleString("fr-FR").replace(/\u202F/g, " ") : "0";
-    };
-    if (ent.ca_historique.ca_2023 === "0" || ent.ca_historique.ca_2023 === "Non renseigné") {
-      ent.ca_historique.ca_2023 = formatCa(caObj.chiffreAffaire2023 || caObj.chiffreAffaire2022);
-    }
-    if (ent.ca_historique.ca_2024 === "0" || ent.ca_historique.ca_2024 === "Non renseigné") {
-      ent.ca_historique.ca_2024 = formatCa(caObj.chiffreAffaire2024 || caObj.chiffreAffaire2023);
-    }
-    if (ent.ca_historique.ca_2025 === "0" || ent.ca_historique.ca_2025 === "Non renseigné") {
-      ent.ca_historique.ca_2025 = formatCa(caObj.chiffreAffaire2025 || caObj.chiffreAffaire2024);
-    }
-  }
+  // Historique CA dynamique selon la date/année de création (jamais d'exercices antérieurs ni décalage)
+  const caSummary = buildHistoricalCaSummary({
+    dateCreation: ent.date_creation,
+    anneeCreation: testRecord?.anneeCreation,
+    testChiffreAffaires: testRecord?.chiffreAffaires,
+    caHistorique: ent.ca_historique,
+    preferExisting: false,
+  });
+  ent.ca_historique = caSummary.caHistorique;
+  ent.ca_historique_display = caSummary.display;
 
   // Garantir la présence complète des modélisations financières (Programme d'investissement, CPC sur 6 ans, Impacts socio-économiques)
   const hasValidCpc = cleanJson.cpc && Object.keys(cleanJson.cpc).length > 0 && cleanJson.cpc.ca;
@@ -151,6 +177,8 @@ exports.handleDossierCompletedWebhook = asyncHandler(async (req, res) => {
       stepperPayload.capex_etudes = rub.frais_etudes || 0;
       stepperPayload.capex_foncier = rub.foncier_prive || 0;
       stepperPayload.capex_immeuble = rub.foncier_loyer || 0;
+      stepperPayload.capex_infrastructures = rub.infrastructures || 0;
+      stepperPayload.capex_divers = rub.autres || 0;
     }
     if (!stepperPayload.emplois_directs && cleanJson.impacts_socio_economiques?.emplois_directs) {
       stepperPayload.emplois_directs = cleanJson.impacts_socio_economiques.emplois_directs;

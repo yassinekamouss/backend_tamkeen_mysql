@@ -283,9 +283,9 @@
       <tr><td class="data-label">Capital social</td><td>{{presentation_generale.entreprise.capital_social}} MAD</td></tr>
       <tr><td class="data-label">Actionnaires</td><td class="bullet-cell">{{presentation_generale.entreprise.actionnaires}}</td></tr>
       <tr><td class="data-label">N° RC / ICE / CNSS / IF</td><td>RC: {{presentation_generale.entreprise.rc}} | ICE: {{presentation_generale.entreprise.ice}} | IF: {{presentation_generale.entreprise.identifiant_fiscal}} | CNSS: {{presentation_generale.entreprise.cnss}}</td></tr>
-      <tr><td class="data-label">Représentant légal & Contact</td><td>{{presentation_generale.entreprise.representant_legal}}</td></tr>
+      <tr><td class="data-label">Représentant légal &amp; Contact</td><td>{{presentation_generale.entreprise.representant_legal}}{{#if presentation_generale.entreprise.representant_telephone}} | Tél : {{presentation_generale.entreprise.representant_telephone}}{{/if}}{{#if presentation_generale.entreprise.representant_email}} | Email : {{presentation_generale.entreprise.representant_email}}{{/if}}</td></tr>
       <tr><td class="data-label">Adresse du siège social</td><td>{{presentation_generale.entreprise.adresse_siege}}</td></tr>
-      <tr><td class="data-label">CA des 3 derniers exercices</td><td>2023 : {{presentation_generale.entreprise.ca_historique.ca_2023}} MAD | 2024 : {{presentation_generale.entreprise.ca_historique.ca_2024}} MAD | 2025 : {{presentation_generale.entreprise.ca_historique.ca_2025}} MAD</td></tr>
+      <tr><td class="data-label">Chiffre d'affaires historique</td><td>{{#if presentation_generale.entreprise.ca_historique_display}}{{presentation_generale.entreprise.ca_historique_display}}{{else}}2023 : {{presentation_generale.entreprise.ca_historique.ca_2023}} MAD | 2024 : {{presentation_generale.entreprise.ca_historique.ca_2024}} MAD | 2025 : {{presentation_generale.entreprise.ca_historique.ca_2025}} MAD{{/if}}</td></tr>
     </table>
   </div>
 
@@ -302,7 +302,8 @@
       <tr><td class="data-label">Montant d'investissement prévisionnel</td><td class="font-bold">{{programme_investissement.total_mad}} MAD</td></tr>
     </table>
     <table>
-      <tr><td class="data-label">Mode de financement & Apport</td><td>{{presentation_generale.projet.mode_financement}}</td></tr>
+      <tr><td class="data-label">Mode de financement</td><td>{{presentation_generale.projet.mode_financement}}</td></tr>
+      <tr><td class="data-label">Part d'apport en fonds propres</td><td class="font-bold">{{#if presentation_generale.projet.part_apport}}{{presentation_generale.projet.part_apport}}{{else}}{{#if programme_investissement.financement.part_fonds_propres}}{{programme_investissement.financement.part_fonds_propres}}%{{else}}Non renseigné{{/if}}{{/if}}</td></tr>
       <tr><td class="data-label">Banque partenaire</td><td>{{presentation_generale.projet.banque_partenaire}}</td></tr>
     </table>
   </div>
@@ -311,7 +312,9 @@
     <div class="subsection-title">III - Impacts du Projet d'Investissement</div>
     <table>
       <tr><td class="data-label">Emplois stables directs à créer</td><td>{{impacts_socio_economiques.emplois_directs}}</td></tr>
+      {{#if impacts_socio_economiques.has_emplois_indirects}}
       <tr><td class="data-label">Emplois indirects à créer</td><td>{{impacts_socio_economiques.emplois_indirects}}</td></tr>
+      {{/if}}
       <tr><td class="data-label">Rôle dans le développement régional</td><td>{{impacts_socio_economiques.role_regional}}</td></tr>
       <tr><td class="data-label">Rôle sur la balance commerciale<span class="data-hint">Substitution & Exportation</span></td><td>{{impacts_socio_economiques.role_balance_commerciale}}</td></tr>
     </table>
@@ -333,12 +336,12 @@
         <tr class="subrow"><td>Frais d'études techniques et ingénierie</td><td class="text-right">{{programme_investissement.rubriques.frais_etudes}}</td></tr>
         <tr><td class="font-bold">Foncier privé</td><td class="text-right">{{programme_investissement.rubriques.foncier_prive}}</td></tr>
         <tr><td class="font-bold">Bien immeuble</td><td class="text-right"></td></tr>
-        <tr class="subrow"><td>Location du bâtiment (Bail commercial)</td><td class="text-right">{{programme_investissement.rubriques.foncier_loyer}}</td></tr>
+        <tr class="subrow"><td>Bâtiments, génie civil ou location (bail commercial)</td><td class="text-right">{{programme_investissement.rubriques.foncier_loyer}}</td></tr>
         <tr><td class="font-bold">Infrastructures</td><td class="text-right">{{programme_investissement.rubriques.infrastructures}}</td></tr>
         <tr><td class="font-bold">Constructions & Aménagements</td><td class="text-right"></td></tr>
-        <tr class="subrow"><td>Travaux d'aménagement des laboratoires et salles propres</td><td class="text-right">{{programme_investissement.rubriques.amenagements}}</td></tr>
+        <tr class="subrow"><td>Travaux de construction, aménagements et agencements</td><td class="text-right">{{programme_investissement.rubriques.amenagements}}</td></tr>
         <tr><td class="font-bold">Équipements</td><td class="text-right"></td></tr>
-        <tr class="subrow"><td>Acquisition des biens d'équipement matériels et outillages analytiques</td><td class="text-right">{{programme_investissement.rubriques.equipements}}</td></tr>
+        <tr class="subrow"><td>Acquisition des matériels, machines et équipements d'exploitation</td><td class="text-right">{{programme_investissement.rubriques.equipements}}</td></tr>
         <tr><td class="font-bold">Autres rubriques d'investissement</td><td class="text-right">{{programme_investissement.rubriques.autres}}</td></tr>
         <tr class="total-row"><td>MONTANT D'INVESTISSEMENT TOTAL (EN MAD)</td><td class="text-right">{{programme_investissement.total_mad}}</td></tr>
       </tbody>
@@ -358,9 +361,16 @@
       </thead>
       <tbody>
         <tr><td>Frais d'études</td><td class="text-right">{{programme_investissement.planning.frais_etudes.[2026]}}</td><td class="text-right">{{programme_investissement.planning.frais_etudes.[2027]}}</td><td class="text-right">{{programme_investissement.planning.frais_etudes.[2028]}}</td></tr>
-        <tr><td>Bien immeuble (Loyers engagés)</td><td class="text-right">{{programme_investissement.planning.bien_immeuble.[2026]}}</td><td class="text-right">{{programme_investissement.planning.bien_immeuble.[2027]}}</td><td class="text-right">{{programme_investissement.planning.bien_immeuble.[2028]}}</td></tr>
+        {{#if programme_investissement.planning.foncier_prive}}
+        <tr><td>Foncier privé</td><td class="text-right">{{programme_investissement.planning.foncier_prive.[2026]}}</td><td class="text-right">{{programme_investissement.planning.foncier_prive.[2027]}}</td><td class="text-right">{{programme_investissement.planning.foncier_prive.[2028]}}</td></tr>
+        {{/if}}
+        <tr><td>Bâtiments / Bien immeuble</td><td class="text-right">{{programme_investissement.planning.bien_immeuble.[2026]}}</td><td class="text-right">{{programme_investissement.planning.bien_immeuble.[2027]}}</td><td class="text-right">{{programme_investissement.planning.bien_immeuble.[2028]}}</td></tr>
+        <tr><td>Infrastructures &amp; VRD</td><td class="text-right">{{programme_investissement.planning.infrastructures.[2026]}}</td><td class="text-right">{{programme_investissement.planning.infrastructures.[2027]}}</td><td class="text-right">{{programme_investissement.planning.infrastructures.[2028]}}</td></tr>
         <tr><td>Constructions & Aménagements</td><td class="text-right">{{programme_investissement.planning.amenagements.[2026]}}</td><td class="text-right">{{programme_investissement.planning.amenagements.[2027]}}</td><td class="text-right">{{programme_investissement.planning.amenagements.[2028]}}</td></tr>
-        <tr><td>Équipements analytiques & outillage</td><td class="text-right">{{programme_investissement.planning.equipements.[2026]}}</td><td class="text-right">{{programme_investissement.planning.equipements.[2027]}}</td><td class="text-right">{{programme_investissement.planning.equipements.[2028]}}</td></tr>
+        <tr><td>Matériels, équipements &amp; outillage</td><td class="text-right">{{programme_investissement.planning.equipements.[2026]}}</td><td class="text-right">{{programme_investissement.planning.equipements.[2027]}}</td><td class="text-right">{{programme_investissement.planning.equipements.[2028]}}</td></tr>
+        {{#if programme_investissement.planning.autres}}
+        <tr><td>Autres rubriques d'investissement</td><td class="text-right">{{programme_investissement.planning.autres.[2026]}}</td><td class="text-right">{{programme_investissement.planning.autres.[2027]}}</td><td class="text-right">{{programme_investissement.planning.autres.[2028]}}</td></tr>
+        {{/if}}
         <tr class="total-row"><td>MONTANT D'INVESTISSEMENT TOTAL (EN MAD)</td><td class="text-right">{{programme_investissement.planning.total.[2026]}}</td><td class="text-right">{{programme_investissement.planning.total.[2027]}}</td><td class="text-right">{{programme_investissement.planning.total.[2028]}}</td></tr>
       </tbody>
     </table>
@@ -414,7 +424,9 @@
         <tr class="font-bold"><td>Valeur Ajoutée globale (VA)</td><td class="text-right">{{impacts_socio_economiques.va_globale.[2026]}}</td><td class="text-right">{{impacts_socio_economiques.va_globale.[2027]}}</td><td class="text-right">{{impacts_socio_economiques.va_globale.[2028]}}</td><td class="text-right">{{impacts_socio_economiques.va_globale.[2029]}}</td><td class="text-right">{{impacts_socio_economiques.va_globale.[2030]}}</td><td class="text-right">{{impacts_socio_economiques.va_globale.[2031]}}</td><td class="text-right">{{impacts_socio_economiques.va_globale.total}}</td></tr>
         <tr><td>VA liée au programme d'investissement</td><td class="text-right">{{impacts_socio_economiques.va_liee.[2026]}}</td><td class="text-right">{{impacts_socio_economiques.va_liee.[2027]}}</td><td class="text-right">{{impacts_socio_economiques.va_liee.[2028]}}</td><td class="text-right">{{impacts_socio_economiques.va_liee.[2029]}}</td><td class="text-right">{{impacts_socio_economiques.va_liee.[2030]}}</td><td class="text-right">{{impacts_socio_economiques.va_liee.[2031]}}</td><td class="text-right">{{impacts_socio_economiques.va_liee.total}}</td></tr>
         <tr class="highlight-row"><td>Emplois stables directs à créer</td><td class="text-right">{{impacts_socio_economiques.directs.[2026]}}</td><td class="text-right">{{impacts_socio_economiques.directs.[2027]}}</td><td class="text-right">{{impacts_socio_economiques.directs.[2028]}}</td><td class="text-right">{{impacts_socio_economiques.directs.[2029]}}</td><td class="text-right">{{impacts_socio_economiques.directs.[2030]}}</td><td class="text-right">{{impacts_socio_economiques.directs.[2031]}}</td><td class="text-right">{{impacts_socio_economiques.directs.total}}</td></tr>
+        {{#if impacts_socio_economiques.has_emplois_indirects}}
         <tr><td>Emplois indirects à créer</td><td class="text-right">{{impacts_socio_economiques.indirects.[2026]}}</td><td class="text-right">{{impacts_socio_economiques.indirects.[2027]}}</td><td class="text-right">{{impacts_socio_economiques.indirects.[2028]}}</td><td class="text-right">{{impacts_socio_economiques.indirects.[2029]}}</td><td class="text-right">{{impacts_socio_economiques.indirects.[2030]}}</td><td class="text-right">{{impacts_socio_economiques.indirects.[2031]}}</td><td class="text-right">{{impacts_socio_economiques.indirects.total}}</td></tr>
+        {{/if}}
         <tr class="total-row"><td>EFFECTIF TOTAL CUMULÉ</td><td class="text-right">{{impacts_socio_economiques.effectif_cumule.[2026]}}</td><td class="text-right">{{impacts_socio_economiques.effectif_cumule.[2027]}}</td><td class="text-right">{{impacts_socio_economiques.effectif_cumule.[2028]}}</td><td class="text-right">{{impacts_socio_economiques.effectif_cumule.[2029]}}</td><td class="text-right">{{impacts_socio_economiques.effectif_cumule.[2030]}}</td><td class="text-right">{{impacts_socio_economiques.effectif_cumule.[2031]}}</td><td class="text-right">{{impacts_socio_economiques.effectif_cumule.total}}</td></tr>
       </tbody>
     </table>

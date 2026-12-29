@@ -10,6 +10,7 @@ const { logActivity } = require("../utils/activity");
 const crypto = require("crypto");
 const { genererEmailEligible, genererEmailNonEligible } = require("../utils/emailTemplates");
 const jwt = require("jsonwebtoken");
+const { extractCreationYear } = require("../utils/tpmeReferentiel");
 
 // 🧩 Fonction robuste pour parser les téléphones
 function parseTelephones(telephones) {
@@ -25,22 +26,47 @@ function parseTelephones(telephones) {
   }
 }
 
+// Normalisation de comparaison d'identité (insensible à la casse et aux espaces multiples)
+function normalizeIdentityText(value) {
+  return String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 // Vérifier si les informations sont identiques
 function verifierInfosIdentiques(user, data) {
+  if (user.applicantType && user.applicantType !== data.applicantType) {
+    return false;
+  }
+
   if (data.applicantType === "physique") {
     return (
-      user.nom === data.nom &&
-      user.prenom === data.prenom &&
-      user.sexe === data.sexe
+      normalizeIdentityText(user.nom) === normalizeIdentityText(data.nom) &&
+      normalizeIdentityText(user.prenom) === normalizeIdentityText(data.prenom) &&
+      normalizeIdentityText(user.sexe) === normalizeIdentityText(data.sexe)
     );
   } else if (data.applicantType === "morale") {
-    return user.nomEntreprise === data.nomEntreprise;
+    return (
+      normalizeIdentityText(user.nomEntreprise) ===
+      normalizeIdentityText(data.nomEntreprise)
+    );
   }
   return false;
 }
 
 // Gérer l'utilisateur existant
 async function gererUserExistant(user, data, transaction) {
+  if (user.applicantType && user.applicantType !== data.applicantType) {
+    const existingLabel =
+      user.applicantType === "physique"
+        ? "une personne physique"
+        : "une entreprise (personne morale)";
+    throw new Error(
+      `Cet email est déjà utilisé par ${existingLabel}. Par sécurité, une adresse e-mail est réservée à un seul profil client.`
+    );
+  }
+
   const infosIdentiques = verifierInfosIdentiques(user, data);
 
   if (!infosIdentiques) {
@@ -52,7 +78,7 @@ async function gererUserExistant(user, data, transaction) {
     throw new Error(
       `Cet email est déjà utilisé par une autre ${
         data.applicantType === "physique" ? "personne physique" : "entreprise"
-      } avec des informations différentes (${champDiff}).`
+      } avec des informations différentes (${champDiff}). Par sécurité, une adresse e-mail est réservée à un seul client.`
     );
   }
 
@@ -95,11 +121,14 @@ async function creerNouveauUser(data, transaction) {
     {
       role: "CLIENT",
       applicantType: data.applicantType,
-      nom: data.nom,
-      prenom: data.prenom,
-      age: data.age ? parseInt(data.age, 10) : null,
+      nom: typeof data.nom === "string" ? data.nom.trim() : data.nom,
+      prenom: typeof data.prenom === "string" ? data.prenom.trim() : data.prenom,
+      age: parsedAge !== null && !isNaN(parsedAge) ? parsedAge : null,
       sexe: data.sexe,
-      nomEntreprise: data.nomEntreprise,
+      nomEntreprise:
+        typeof data.nomEntreprise === "string"
+          ? data.nomEntreprise.trim()
+          : data.nomEntreprise,
       email: data.email ? data.email.toLowerCase().trim() : "",
       telephones: telephones,
       isActive: true,
@@ -112,12 +141,18 @@ async function creerNouveauUser(data, transaction) {
 async function creerTestElegibilite(user, data, eligiblePrograms, transaction) {
   const currentYear = new Date().getFullYear();
 
-  // Rassembler tous les chiffres d'affaires dynamiquement
+  // Rassembler uniquement les chiffres d'affaires cohérents avec l'année de création
+  const { creationYear } = extractCreationYear(null, data.anneeCreation, currentYear);
   const chiffreAffaires = {};
   Object.keys(data).forEach((k) => {
-    if (k.startsWith("chiffreAffaire") && data[k] !== undefined && data[k] !== "") {
-      const parsed = parseFloat(data[k]);
-      if (!isNaN(parsed)) {
+    const match = k.match(/^chiffreAffaire(\d{4})$/);
+    if (match && data[k] !== undefined && data[k] !== "") {
+      const yr = parseInt(match[1], 10);
+      if (creationYear !== null && yr < creationYear) {
+        return;
+      }
+      const parsed = parseFloat(String(data[k]).replace(/\s+/g, ""));
+      if (!isNaN(parsed) && parsed >= 0) {
         chiffreAffaires[k] = parsed;
       }
     }
@@ -371,4 +406,7 @@ async function verifierElegibilite(req, data, options = {}) {
 module.exports = {
   verifierElegibilite,
   parseTelephones,
+  normalizeIdentityText,
+  verifierInfosIdentiques,
+  gererUserExistant,
 };

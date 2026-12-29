@@ -3,8 +3,10 @@ const { Op } = require("sequelize");
 const Admin = require("../models/Admin");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const crypto = require("crypto");
-const sendEmail = require("../utils/email");
+const {
+  requestAdminPasswordReset,
+  confirmAdminPasswordReset,
+} = require("../services/passwordResetService");
 const asyncHandler = require("../utils/asyncHandler");
 const {
   ValidationError,
@@ -93,7 +95,8 @@ exports.loginAdmin = asyncHandler(async (req, res) => {
     throw new ValidationError("Email et mot de passe requis.");
   }
 
-  const admin = await Admin.findOne({ where: { email } });
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : email;
+  const admin = await Admin.findOne({ where: { email: normalizedEmail } });
   if (!admin) {
     throw new UnauthorizedError("Email ou mot de passe incorrect.");
   }
@@ -206,64 +209,27 @@ exports.getAdminProfile = asyncHandler(async (req, res) => {
   return res.json({ admin: { ...admin.toJSON(), _id: admin.id, id: undefined } });
 });
 
-// POST /api/admin/:id/reset-password
-exports.resetPassword = asyncHandler(async (req, res) => {
-  const { id } = req.params;
+// POST <adminPath>/forgot-password (Public — demande autonome)
+exports.forgotPasswordAdmin = asyncHandler(async (req, res) => {
+  const { email } = req.body || {};
+  const result = await requestAdminPasswordReset(email);
+  return res.status(200).json({ success: true, message: result.message });
+});
 
-  const admin = await Admin.findByPk(id);
-  if (!admin) {
-    throw new NotFoundError("Admin non trouvé.");
-  }
+// POST <adminPath>/reset-password (Public — validation du jeton + nouveau mot de passe)
+exports.confirmResetPasswordAdmin = asyncHandler(async (req, res) => {
+  const { token, password } = req.body || {};
+  const result = await confirmAdminPasswordReset(token, password);
 
-  const newPassword = crypto.randomBytes(6).toString("hex");
-  const hashedPassword = await bcrypt.hash(newPassword, 10);
+  const isProd = process.env.NODE_ENV === "production";
+  const sameSite = process.env.COOKIE_SAMESITE || (isProd ? "lax" : "lax");
+  res.clearCookie("adminToken", {
+    httpOnly: true,
+    secure: isProd,
+    sameSite,
+    partitioned: sameSite === "none",
+  });
 
-  admin.password = hashedPassword;
-  await admin.save();
-
-  const logoUrl = `${process.env.FRONTEND_ORIGIN}/tamkeen.png`;
-
-  const htmlContent = `
-    <div style="font-family: Arial, sans-serif; background-color:#f4f4f4; padding: 30px;">
-      <div style="max-width: 600px; margin: 0 auto; background:#ffffff; border-radius:10px; padding: 20px; box-shadow:0 3px 8px rgba(0,0,0,0.1);">
-        <div style="text-align:center; margin-bottom:20px;">
-          <img src="${logoUrl}" alt="Tamkeen Center" style="width:150px;"/>
-        </div>
-        <h2 style="color:#333; text-align:center;">Réinitialisation de Mot de Passe</h2>
-        <p style="color:#555; font-size:15px;">
-          Bonjour <strong>${admin.username || ""}</strong>,
-        </p>
-        <p style="color:#555; font-size:15px; line-height:1.6;">
-          Votre mot de passe a été réinitialisé avec succès.  
-          Voici votre nouveau mot de passe sécurisé :
-        </p>
-        <div style="margin: 25px 0; text-align:center;">
-          <div style="display:inline-block; padding:12px 20px; background:#007bff; color:#fff; font-size:18px; border-radius:8px; font-weight:bold;">
-            ${newPassword}
-          </div>
-        </div>
-        <p style="color:#555; font-size:15px; line-height:1.6;">
-          Veuillez utiliser ce nouveau mot de passe pour accéder à votre compte.
-        </p>
-        <div style="text-align:center; margin-top:30px;">
-          <a href="${process.env.FRONTEND_ORIGIN}/admin/login"
-             style="background:#28a745; color:white; padding:12px 18px; border-radius:6px; text-decoration:none; font-size:16px;">
-            Se connecter
-          </a>
-        </div>
-        <p style="text-align:center; color:#999; margin-top:30px; font-size:13px;">
-          Tamkeen Center • Support automatique
-        </p>
-      </div>
-    </div>
-  `;
-
-  await sendEmail(
-    admin.email,
-    "Réinitialisation de votre mot de passe",
-    htmlContent
-  );
-
-  return res.status(200).json({ success: true, message: "Mot de passe réinitialisé et envoyé par email." });
+  return res.status(200).json({ success: true, message: result.message });
 });
 

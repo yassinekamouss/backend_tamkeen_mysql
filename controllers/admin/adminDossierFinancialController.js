@@ -4,6 +4,11 @@ const TpmeStepperInput = require("../../models/TpmeStepperInput");
 const Program = require("../../models/Program");
 const TestElegibilite = require("../../models/TestElegibilite");
 const financialEngineService = require("../../services/financialEngineService");
+const {
+  resolveDetailedBranch,
+  formatBankLabel,
+  formatFinancingDetails,
+} = require("../../utils/tpmeReferentiel");
 const api = require("../../utils/apiResponse");
 const asyncHandler = require("../../utils/asyncHandler");
 const { logActivity } = require("../../utils/activity");
@@ -146,6 +151,7 @@ exports.recalculateDossierFinancials = asyncHandler(async (req, res) => {
       capex_etudes: req.body.capex_etudes || 0,
       capex_foncier: req.body.capex_foncier || 0,
       capex_immeuble: req.body.capex_immeuble || 0,
+      capex_infrastructures: req.body.capex_infrastructures || 0,
       capex_amenagement: req.body.capex_amenagement || 0,
       capex_materiel: req.body.capex_materiel || 0,
       capex_divers: req.body.capex_divers || 0,
@@ -168,7 +174,7 @@ exports.recalculateDossierFinancials = asyncHandler(async (req, res) => {
       "region_id", "province_id", "adresse_projet", "gps_coordinates",
       "regime_foncier", "titre_foncier", "nature_projet", "secteur_activite",
       "branche_activite", "emplois_directs", "is_activite_prioritaire", "banque_partenaire",
-      "capex_etudes", "capex_foncier", "capex_immeuble", "capex_amenagement",
+      "capex_etudes", "capex_foncier", "capex_immeuble", "capex_infrastructures", "capex_amenagement",
       "capex_materiel", "capex_divers", "mode_financement", "part_fonds_propres",
       "montant_dette", "annee_demarrage", "ca_cible_croisiere", "profil_montee_charge",
       "ratio_cogs", "salaire_moyen_brut", "part_export", "dette_taux", "dette_duree"
@@ -212,8 +218,30 @@ exports.recalculateDossierFinancials = asyncHandler(async (req, res) => {
     if (stepperInputs.adresse_projet) proj.lieu_realisation = stepperInputs.adresse_projet;
     if (stepperInputs.region_id) proj.region = stepperInputs.region_id;
     if (stepperInputs.gps_coordinates) proj.coordonnees_gps = stepperInputs.gps_coordinates;
-    if (stepperInputs.banque_partenaire) proj.banque_partenaire = stepperInputs.banque_partenaire;
-    if (stepperInputs.mode_financement) proj.mode_financement = stepperInputs.mode_financement;
+    if (stepperInputs.banque_partenaire) {
+      proj.banque_partenaire = formatBankLabel(stepperInputs.banque_partenaire);
+    }
+    if (stepperInputs.mode_financement || stepperInputs.part_fonds_propres !== undefined) {
+      const finDetails = formatFinancingDetails({
+        modeFinancement: stepperInputs.mode_financement,
+        partFondsPropres: stepperInputs.part_fonds_propres,
+        totalCapex: financialResults.programme_investissement?.total_mad,
+        financementInfo: financialResults.programme_investissement?.financement,
+      });
+      proj.mode_financement = finDetails.modeLabel;
+      proj.part_apport = finDetails.partApportLabel;
+      proj.part_apport_pct = finDetails.partFondsPropresPct;
+    }
+    if (stepperInputs.secteur_activite || stepperInputs.branche_activite) {
+      const resolvedBranch = resolveDetailedBranch({
+        secteurCode: stepperInputs.secteur_activite,
+        brancheCode: stepperInputs.branche_activite,
+      });
+      proj.branche_activite = resolvedBranch.detailedLabel;
+      if (currentJson.presentation_generale?.entreprise) {
+        currentJson.presentation_generale.entreprise.branche_activite = resolvedBranch.detailedLabel;
+      }
+    }
   }
 
   if (dossierData) {

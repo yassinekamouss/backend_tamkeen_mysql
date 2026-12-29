@@ -116,12 +116,15 @@ function calculateFinancialPlan(stepperInputs = {}, mathConfig = null) {
   const etudes = round2(parseFloat(inputs.capex_etudes) || 0);
   const foncier = round2(parseFloat(inputs.capex_foncier) || 0);
   const immeuble = round2(parseFloat(inputs.capex_immeuble) || 0);
+  const infrastructures = round2(parseFloat(inputs.capex_infrastructures) || 0);
   const amenagement = round2(parseFloat(inputs.capex_amenagement) || 0);
   const materiel = round2(parseFloat(inputs.capex_materiel) || 0);
   const divers = round2(parseFloat(inputs.capex_divers) || 0);
 
   const foncierEffectif = inputs.regime_foncier === 'LOCATION' ? 0 : foncier;
-  const totalCapex = round2(etudes + foncierEffectif + immeuble + amenagement + materiel + divers);
+  const totalCapex = round2(
+    etudes + foncierEffectif + immeuble + infrastructures + amenagement + materiel + divers
+  );
 
   // 3. Prime emploi
   const emploisDirects = parseInt(inputs.emplois_directs, 10) || 0;
@@ -169,10 +172,18 @@ function calculateFinancialPlan(stepperInputs = {}, mathConfig = null) {
   // Études : 100% An 1
   const planningEtudes = { [y0]: etudes, [y1]: 0, [y2]: 0 };
 
+  // Foncier privé (acquisition) : 100% An 1
+  const planningFoncier = { [y0]: foncierEffectif, [y1]: 0, [y2]: 0 };
+
   // Immeuble / Loyer : Réparti sur 3 ans
   const immTier = round2(immeuble / 3);
   const immRem = round2(immeuble - (immTier * 2));
   const planningImmeuble = { [y0]: immTier, [y1]: immTier, [y2]: immRem };
+
+  // Infrastructures & VRD : An 1 (50%) et An 2 (50%)
+  const infraHalf = round2(infrastructures / 2);
+  const infraRem = round2(infrastructures - infraHalf);
+  const planningInfrastructures = { [y0]: infraHalf, [y1]: infraRem, [y2]: 0 };
 
   // Aménagements : An 1 et An 2
   const amenHalf = round2(amenagement / 2);
@@ -184,29 +195,61 @@ function calculateFinancialPlan(stepperInputs = {}, mathConfig = null) {
   const matRem = round2(materiel - (matTier * 2));
   const planningEquipements = { [y0]: matTier, [y1]: matTier, [y2]: matRem };
 
-  // Planning total
+  // Autres / Divers : Réparti sur 3 ans
+  const divTier = round2(divers / 3);
+  const divRem = round2(divers - (divTier * 2));
+  const planningAutres = { [y0]: divTier, [y1]: divTier, [y2]: divRem };
+
+  // Planning total (somme exacte de toutes les rubriques = totalCapex)
   const planningTotal = {
-    [y0]: round2(planningEtudes[y0] + planningImmeuble[y0] + planningAmenagements[y0] + planningEquipements[y0]),
-    [y1]: round2(planningEtudes[y1] + planningImmeuble[y1] + planningAmenagements[y1] + planningEquipements[y1]),
-    [y2]: round2(planningEtudes[y2] + planningImmeuble[y2] + planningAmenagements[y2] + planningEquipements[y2]),
+    [y0]: round2(
+      planningEtudes[y0] +
+      planningFoncier[y0] +
+      planningImmeuble[y0] +
+      planningInfrastructures[y0] +
+      planningAmenagements[y0] +
+      planningEquipements[y0] +
+      planningAutres[y0]
+    ),
+    [y1]: round2(
+      planningEtudes[y1] +
+      planningFoncier[y1] +
+      planningImmeuble[y1] +
+      planningInfrastructures[y1] +
+      planningAmenagements[y1] +
+      planningEquipements[y1] +
+      planningAutres[y1]
+    ),
+    [y2]: round2(
+      planningEtudes[y2] +
+      planningFoncier[y2] +
+      planningImmeuble[y2] +
+      planningInfrastructures[y2] +
+      planningAmenagements[y2] +
+      planningEquipements[y2] +
+      planningAutres[y2]
+    ),
   };
 
   const programmeInvestissement = {
     total_mad: totalCapex,
     rubriques: {
       frais_etudes: etudes,
-      foncier_prive: foncier,
+      foncier_prive: foncierEffectif,
       foncier_loyer: immeuble,
-      infrastructures: 0,
+      infrastructures: infrastructures,
       amenagements: amenagement,
       equipements: materiel,
       autres: divers,
     },
     planning: {
       frais_etudes: planningEtudes,
+      foncier_prive: planningFoncier,
       bien_immeuble: planningImmeuble,
+      infrastructures: planningInfrastructures,
       amenagements: planningAmenagements,
       equipements: planningEquipements,
+      autres: planningAutres,
       total: planningTotal,
     },
     financement: {
@@ -238,9 +281,12 @@ function calculateFinancialPlan(stepperInputs = {}, mathConfig = null) {
   const isLocation = inputs.regime_foncier === 'LOCATION';
   const loyerAnnuel = isLocation ? round2(immeuble / 3) : 0;
 
-  // Dotations aux amortissements : linéaire sur 5 ans pour matériel et aménagements
+  // Dotations aux amortissements :
+  // - Matériel & aménagements : linéaire sur 5 ans (20%/an)
+  // - Infrastructures & VRD : linéaire sur 10 ans (10%/an, CGNC)
   const assietteAmortissable = round2(materiel + amenagement);
   const dotationAnnuelle5Ans = round2(assietteAmortissable / 5);
+  const dotationInfra10Ans = round2(infrastructures / 10);
 
   const detteTaux = parseFloat(inputs.dette_taux) || 0;
   const detteDuree = parseInt(inputs.dette_duree, 10) || 0;
@@ -272,10 +318,17 @@ function calculateFinancialPlan(stepperInputs = {}, mathConfig = null) {
 
   const partExport = parseFloat(inputs.part_export) || 0;
 
-  // Répartition de création d'emplois directs sur 3 ans (40% An 1, 40% An 2, 20% An 3)
-  const dAn1 = Math.round(emploisDirects * 0.4);
-  const dAn2 = Math.round(emploisDirects * 0.4);
+  // Répartition de création d'emplois directs sur 3 ans (40% An 1, 40% An 2, 20% An 3 ; si 1 emploi -> An 1)
+  const dAn1 = emploisDirects === 1 ? 1 : Math.round(emploisDirects * 0.4);
+  const dAn2 = emploisDirects === 1 ? 0 : Math.round(emploisDirects * 0.4);
   const dAn3 = Math.max(0, emploisDirects - dAn1 - dAn2);
+
+  // Emplois indirects : ne jamais doubler automatiquement les emplois directs (× 2 supprimé).
+  // Reste à 0 par défaut sauf saisie explicite décidée par le cabinet (inputs.emplois_indirects > 0).
+  const emploisIndirects = Math.max(0, parseInt(inputs.emplois_indirects, 10) || 0);
+  const indAn1 = emploisIndirects === 1 ? 1 : Math.round(emploisIndirects * 0.4);
+  const indAn2 = emploisIndirects === 1 ? 0 : Math.round(emploisIndirects * 0.4);
+  const indAn3 = Math.max(0, emploisIndirects - indAn1 - indAn2);
 
   let cumulHeadcount = 0;
 
@@ -300,8 +353,8 @@ function calculateFinancialPlan(stepperInputs = {}, mathConfig = null) {
     const chargesExtYear = round2((0.08 * caYear) + loyerAnnuel);
     cpcChargesExternes[yearKey] = chargesExtYear;
 
-    // Dotations d'exploitation : 5 premières années, 0 la 6ème année
-    const dotationsYear = i < 5 ? dotationAnnuelle5Ans : 0;
+    // Dotations d'exploitation : 5 premières années (matériel/aménagement) + 10 ans (infrastructures)
+    const dotationsYear = round2((i < 5 ? dotationAnnuelle5Ans : 0) + dotationInfra10Ans);
     cpcDotations[yearKey] = dotationsYear;
 
     // Total charges d'exploitation
@@ -346,13 +399,20 @@ function calculateFinancialPlan(stepperInputs = {}, mathConfig = null) {
 
     // Emplois créés
     let dCreated = 0;
-    if (i === 0) dCreated = dAn1;
-    else if (i === 1) dCreated = dAn2;
-    else if (i === 2) dCreated = dAn3;
-    else dCreated = 0;
+    let indCreated = 0;
+    if (i === 0) {
+      dCreated = dAn1;
+      indCreated = indAn1;
+    } else if (i === 1) {
+      dCreated = dAn2;
+      indCreated = indAn2;
+    } else if (i === 2) {
+      dCreated = dAn3;
+      indCreated = indAn3;
+    }
 
     directsProgression[yearKey] = dCreated;
-    indirectsProgression[yearKey] = dCreated * 2;
+    indirectsProgression[yearKey] = indCreated;
 
     cumulHeadcount += dCreated;
     effectifCumule[yearKey] = cumulHeadcount;
@@ -367,14 +427,13 @@ function calculateFinancialPlan(stepperInputs = {}, mathConfig = null) {
   vaGlobale.total = sum6(vaGlobale);
   vaLiee.total = sum6(vaLiee);
   directsProgression.total = emploisDirects;
-  indirectsProgression.total = emploisDirects * 2;
+  indirectsProgression.total = emploisIndirects;
   effectifCumule.total = emploisDirects;
-
-  const emploisIndirects = emploisDirects * 2;
 
   const impactsSocioEconomiques = {
     emplois_directs: emploisDirects,
     emplois_indirects: emploisIndirects,
+    has_emplois_indirects: emploisIndirects > 0,
     role_regional: inputs.role_regional || `Création de ${emploisDirects} emplois directs et dynamisation de l'écosystème local en ${zone === 'ZONE_A' ? 'Zone A' : 'Zone B'}.`,
     role_balance_commerciale: inputs.role_balance_commerciale || (partExport > 0
       ? `Contribution à la balance commerciale avec une part d'exportation de ${partExport}% du chiffre d'affaires prévisionnel.`

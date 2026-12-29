@@ -85,6 +85,11 @@ const TpmeStepperInput = sequelize.define(
       allowNull: false,
       defaultValue: 0,
     },
+    capex_infrastructures: {
+      type: DataTypes.DECIMAL(15, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
     capex_amenagement: {
       type: DataTypes.DECIMAL(15, 2),
       allowNull: false,

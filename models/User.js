@@ -76,6 +76,14 @@ const User = sequelize.define(
       type: DataTypes.STRING(255),
       allowNull: true,
     },
+    reset_password_token_hash: {
+      type: DataTypes.STRING(64),
+      allowNull: true,
+    },
+    reset_password_expires_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
     isActive: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

@@ -13,6 +13,16 @@ const TestElegibilite = require("../models/TestElegibilite");
 const financialEngineService = require("./financialEngineService");
 const dossierPipelineService = require("./dossierPipelineService");
 const { deepSanitizeArabic } = require("../utils/sanitizer");
+const {
+  resolveDetailedBranch,
+  formatBankLabel,
+  formatFinancingDetails,
+  extractClientContact,
+  normalizeCapitalSocial,
+  formatFinancialDataForPdf,
+  buildHistoricalCaSummary,
+  isBlankOrPlaceholder,
+} = require("../utils/tpmeReferentiel");
 
 /**
  * Service centralisé pour la préparation des données et la génération des rapports d'investissement PDF
@@ -86,6 +96,8 @@ const prepareDossierReportData = async (dossierId, options = { is_draft_volet_1:
       stepperPayload.capex_etudes = rub.frais_etudes || 0;
       stepperPayload.capex_foncier = rub.foncier_prive || 0;
       stepperPayload.capex_immeuble = rub.foncier_loyer || 0;
+      stepperPayload.capex_infrastructures = rub.infrastructures || 0;
+      stepperPayload.capex_divers = rub.autres || 0;
     }
     if (!stepperPayload.emplois_directs && rawData.impacts_socio_economiques?.emplois_directs) {
       stepperPayload.emplois_directs = rawData.impacts_socio_economiques.emplois_directs;
@@ -157,7 +169,98 @@ const prepareDossierReportData = async (dossierId, options = { is_draft_volet_1:
     }
   }
 
+  // Enrichissement non destructif avant rendu PDF (rétrocompatibilité dossiers existants)
   const templateData = deepSanitizeArabic(rawData);
+  if (!templateData.presentation_generale) templateData.presentation_generale = {};
+  if (!templateData.presentation_generale.entreprise) templateData.presentation_generale.entreprise = {};
+  if (!templateData.presentation_generale.projet) templateData.presentation_generale.projet = {};
+
+  const tplEnt = templateData.presentation_generale.entreprise;
+  const tplProj = templateData.presentation_generale.projet;
+  const tplStepper = dossier.stepperInputs
+    ? (dossier.stepperInputs.toJSON ? dossier.stepperInputs.toJSON() : dossier.stepperInputs)
+    : {};
+
+  const { telephone: repTel, email: repEmail } = extractClientContact(dossier.client);
+  if (isBlankOrPlaceholder(tplEnt.representant_telephone)) {
+    tplEnt.representant_telephone = repTel;
+  }
+  if (isBlankOrPlaceholder(tplEnt.representant_email)) {
+    tplEnt.representant_email = repEmail;
+  }
+
+  if (
+    (isBlankOrPlaceholder(tplProj.branche_activite) || tplProj.branche_activite === "Industrie & Services") &&
+    (tplStepper.secteur_activite || tplStepper.branche_activite)
+  ) {
+    const resolvedBranch = resolveDetailedBranch({
+      secteurCode: tplStepper.secteur_activite,
+      brancheCode: tplStepper.branche_activite,
+    });
+    tplProj.branche_activite = resolvedBranch.detailedLabel;
+    if (isBlankOrPlaceholder(tplEnt.branche_activite) || tplEnt.branche_activite === "Industrie & Services") {
+      tplEnt.branche_activite = resolvedBranch.detailedLabel;
+    }
+  }
+
+  const tplFin = formatFinancingDetails({
+    modeFinancement: tplStepper.mode_financement || tplProj.mode_financement,
+    partFondsPropres: tplStepper.part_fonds_propres,
+    totalCapex: templateData.programme_investissement?.total_mad,
+    financementInfo: templateData.programme_investissement?.financement,
+  });
+  if (isBlankOrPlaceholder(tplProj.mode_financement) || !String(tplProj.mode_financement).includes("%")) {
+    tplProj.mode_financement = tplFin.modeLabel;
+  }
+  if (isBlankOrPlaceholder(tplProj.part_apport)) {
+    tplProj.part_apport = tplFin.partApportLabel;
+  }
+  if (tplProj.banque_partenaire) {
+    tplProj.banque_partenaire = formatBankLabel(tplProj.banque_partenaire);
+  }
+  if (tplEnt.capital_social) {
+    tplEnt.capital_social = normalizeCapitalSocial(tplEnt.capital_social);
+  }
+
+  // Normalisation dynamique du CA historique selon la date/année de création réelle
+  const testForCa = dossier.test_id
+    ? await TestElegibilite.findByPk(dossier.test_id, {
+        attributes: ["id", "anneeCreation", "chiffreAffaires"],
+      })
+    : null;
+  const caSummary = buildHistoricalCaSummary({
+    dateCreation: tplEnt.date_creation,
+    anneeCreation: testForCa?.anneeCreation,
+    testChiffreAffaires: testForCa?.chiffreAffaires,
+    caHistorique: tplEnt.ca_historique,
+    preferExisting: true,
+  });
+  tplEnt.ca_historique = caSummary.caHistorique;
+  tplEnt.ca_historique_display = caSummary.display;
+
+  if (isBlankOrPlaceholder(tplProj.description)) {
+    const narrDesc =
+      templateData.narrative_report?.presentation_projet ||
+      templateData.argumentaires?.presentation_projet;
+    tplProj.description = !isBlankOrPlaceholder(narrDesc)
+      ? narrDesc
+      : `Projet d'investissement porté par ${tplEnt.nom || "l'entreprise"} dans la branche ${tplProj.branche_activite || "concernée"}, implanté dans la région ${tplProj.region || tplStepper.region_id || "Maroc"}.`;
+  }
+
+  // Option 1 (#6) : masquer la ligne emplois indirects dans le PDF tant qu'aucun emploi indirect (> 0) n'a été décidé par le cabinet
+  if (templateData.impacts_socio_economiques && typeof templateData.impacts_socio_economiques === "object") {
+    const imp = templateData.impacts_socio_economiques;
+    const directScalar = Number(imp.emplois_indirects) || 0;
+    const matrixTotal = Number(imp.indirects?.total) || 0;
+    const anyYearPositive =
+      imp.indirects && typeof imp.indirects === "object"
+        ? Object.values(imp.indirects).some((v) => (Number(v) || 0) > 0)
+        : false;
+    imp.has_emplois_indirects = directScalar > 0 || matrixTotal > 0 || anyYearPositive;
+  }
+
+  formatFinancialDataForPdf(templateData);
+
   const htmlContent = template(templateData);
 
   return {
